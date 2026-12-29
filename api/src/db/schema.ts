@@ -171,3 +171,118 @@ export const settings = pgTable(
     check('settings_gst_percent_check', sql`${t.gstPercent} BETWEEN 0 AND 100`),
   ],
 );
+
+export const users = pgTable(
+  'users',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    email: text('email').notNull().unique(),
+    phone: text('phone').notNull(), // shown on the quote
+    passwordHash: text('password_hash').notNull(),
+    role: text('role', { enum: ['admin', 'sales'] })
+      .notNull()
+      .default('sales'),
+    avatarUrl: text('avatar_url'),
+    address: text('address'),
+    isActive: boolean('is_active').notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [
+    check('users_email_check', sql`${t.email} = lower(${t.email})`),
+    check('users_phone_check', sql`${t.phone} ~ '^\\+[1-9][0-9]{7,14}$'`),
+    check('users_role_check', sql`${t.role} IN ('admin', 'sales')`),
+  ],
+);
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index('sessions_user_id_idx').on(t.userId)],
+);
+
+export const customers = pgTable(
+  'customers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    phone: text('phone').notNull().unique(),
+    email: text('email'), // not unique: a family may share one
+    ...timestamps,
+  },
+  (t) => [
+    check('customers_email_check', sql`${t.email} = lower(${t.email})`),
+    check('customers_phone_check', sql`${t.phone} ~ '^\\+[1-9][0-9]{7,14}$'`),
+  ],
+);
+
+export const enquiryStatuses = [
+  'new',
+  'contacted',
+  'quoted',
+  'won',
+  'lost',
+] as const;
+export const enquirySources = [
+  'meta_ad',
+  'website',
+  'whatsapp',
+  'referral',
+  'other',
+] as const;
+
+export const enquiries = pgTable(
+  'enquiries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => customers.id),
+    assignedTo: uuid('assigned_to').references(() => users.id),
+    status: text('status', { enum: enquiryStatuses }).notNull().default('new'),
+    source: text('source', { enum: enquirySources }).notNull(),
+    fromCity: text('from_city'),
+    destination: text('destination'),
+    startDate: date('start_date'),
+    nights: integer('nights'),
+    adults: integer('adults').notNull().default(1),
+    childrenAges: integer('children_ages')
+      .array()
+      .notNull()
+      .default(sql`'{}'::integer[]`),
+    hotelStars: integer('hotel_stars'),
+    budget: integer('budget'), // whole rupees
+    note: text('note'),
+    nextFollowUpAt: timestamp('next_follow_up_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    index('enquiries_customer_id_idx').on(t.customerId),
+    index('enquiries_assigned_to_status_idx').on(t.assignedTo, t.status),
+    check(
+      'enquiries_status_check',
+      sql`${t.status} IN ('new', 'contacted', 'quoted', 'won', 'lost')`,
+    ),
+    check(
+      'enquiries_source_check',
+      sql`${t.source} IN ('meta_ad', 'website', 'whatsapp', 'referral', 'other')`,
+    ),
+    check('enquiries_nights_check', sql`${t.nights} > 0`),
+    check('enquiries_adults_check', sql`${t.adults} > 0`),
+    check(
+      'enquiries_children_ages_check',
+      sql`0 <= ALL(${t.childrenAges}) AND 17 >= ALL(${t.childrenAges})`,
+    ),
+    check('enquiries_hotel_stars_check', sql`${t.hotelStars} BETWEEN 1 AND 5`),
+    check('enquiries_budget_check', sql`${t.budget} > 0`),
+  ],
+);
