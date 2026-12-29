@@ -42,6 +42,6 @@ export function errorHandler(err: any, req: Request, res: Response, next: NextFu
     return sendError(res, err.status, "INVALID_REQUEST", "Invalid request");
   }
 
-  console.error(err);
+  console.error(err.cause ?? err);
   sendError(res, 500, "INTERNAL_ERROR", "Something went wrong");
 }
