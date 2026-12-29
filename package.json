@@ -1,0 +1,7 @@
+{
+  "name": "holiday-crm",
+  "private": true,
+  "scripts": {
+    "dev": "docker compose up -d && (npm --prefix api run dev & npm --prefix web run dev & wait)"
+  }
+}
