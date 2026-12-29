@@ -1,0 +1,213 @@
+{
+  "type": "base",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "596de822-c54d-4cc5-ac7e-de060e583daa",
+  "prevIds": [
+    "00000000-0000-0000-0000-000000000000"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "cities"
+      ],
+      "writes": [
+        "s|tbl|public.cities",
+        "n|tbl|public.cities",
+        "e|tbl|public.cities",
+        "n|rel|public.cities",
+        "n|type|public.cities",
+        "n|rel|public.cities_pkey",
+        "n|rel|public.cities_name_key"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "places"
+      ],
+      "writes": [
+        "s|tbl|public.places",
+        "n|tbl|public.places",
+        "e|tbl|public.places",
+        "n|rel|public.places",
+        "n|type|public.places",
+        "n|rel|public.places_pkey",
+        "n|rel|public.places_city_id_name_unique"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "places"
+      ],
+      "writes": [
+        "s|fk|public.places.places_city_id_cities_id_fkey",
+        "n|fk|public.places.places_city_id_cities_id_fkey",
+        "e|fk|public.places.places_city_id_cities_id_fkey",
+        "n|con|public.places.places_city_id_cities_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.places",
+        "n|sch|public",
+        "n|tbl|public.cities",
+        "n|sch|public",
+        "n|col|public.places.city_id",
+        "n|col|public.cities.id",
+        "e|uniqueness|public.cities.id"
+      ]
+    }
+  ],
+  "ddl": [
+    {
+      "schema": "public",
+      "name": "cities",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "places",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "table": "cities",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "gen_random_uuid()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "cities",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "places",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "gen_random_uuid()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "places",
+      "name": "city_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "places",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "places",
+      "name": "places_city_id_cities_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "city_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "cities",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "cities",
+      "name": "cities_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "places",
+      "name": "places_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "places",
+      "name": "places_city_id_name_unique",
+      "nameExplicit": false,
+      "columns": [
+        "city_id",
+        "name"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "public",
+      "table": "cities",
+      "name": "cities_name_key",
+      "nameExplicit": false,
+      "columns": [
+        "name"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    }
+  ]
+}
