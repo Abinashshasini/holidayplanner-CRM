@@ -1,9 +1,10 @@
 "use client";
 
+import { ChevronRight, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { Button } from "@/components/button";
-import { ActiveBadge, Cell, DataView, Filters, FilterSelect, PageHeader, Table } from "@/components/list";
+import { Button, ButtonLink } from "@/components/button";
+import { ActionsCell, ActiveBadge, Cell, DataView, Filters, FilterSelect, PageHeader, Stars, Table, YesNo } from "@/components/list";
 import { useUser } from "@/components/user-context";
 import { formatRupees } from "@/lib/format";
 import type { City, Hotel } from "@/lib/types";
@@ -25,7 +26,7 @@ export default function HotelsPage() {
       <PageHeader title="Hotels" description="Open a hotel to see its details and room rates.">
         {isAdmin && (
           <Button variant="primary" disabled={!cities.data} onClick={() => setIsAdding(true)}>
-            Add hotel
+            <Plus aria-hidden className="size-4" /> Add hotel
           </Button>
         )}
       </PageHeader>
@@ -40,34 +41,47 @@ export default function HotelsPage() {
           ))}
         </FilterSelect>
         <FilterSelect aria-label="Active" value={filters.isActive} onChange={(e) => setFilters({ ...filters, isActive: e.target.value })}>
-          <option value="">Active and off</option>
-          <option value="true">Active only</option>
-          <option value="false">Off only</option>
+          <option value="">In use and not in use</option>
+          <option value="true">In use</option>
+          <option value="false">Not in use</option>
         </FilterSelect>
-        <FilterSelect aria-label="Refresh" value={filters.offersRefresh} onChange={(e) => setFilters({ ...filters, offersRefresh: e.target.value })}>
-          <option value="">With or without refresh</option>
-          <option value="true">Offers refresh</option>
-          <option value="false">No refresh</option>
+        <FilterSelect
+          aria-label="Refreshment room"
+          value={filters.offersRefresh}
+          onChange={(e) => setFilters({ ...filters, offersRefresh: e.target.value })}
+        >
+          <option value="">All hotels</option>
+          <option value="true">Has refreshment rooms</option>
+          <option value="false">No refreshment rooms</option>
         </FilterSelect>
       </Filters>
 
       <DataView state={hotels} isEmpty={(rows) => rows.length === 0} empty="No hotels match.">
         {(rows) => (
-          <Table head={["Hotel", "City", "Stars", "Refresh", ...(isAdmin ? ["Margin"] : []), "Status"]}>
+          <Table head={["Hotel", "City", "Stars", "Refreshment room", ...(isAdmin ? ["Our margin"] : []), "Status", ""]}>
             {rows.map((row) => (
               <tr key={row.id}>
-                <Cell className="font-medium">
-                  <Link href={`/hotels/${row.id}`} className="text-lagoon underline-offset-4 hover:underline">
+                <Cell>
+                  <Link href={`/hotels/${row.id}`} className="font-medium underline-offset-4 hover:underline">
                     {row.name}
                   </Link>
                 </Cell>
                 <Cell>{row.city}</Cell>
-                <Cell>{row.stars ?? "Not rated"}</Cell>
-                <Cell>{row.offersRefresh ? "Yes" : "No"}</Cell>
-                {isAdmin && <Cell>{formatRupees(row.margin ?? 0)}</Cell>}
+                <Cell>
+                  <Stars count={row.stars} />
+                </Cell>
+                <Cell>
+                  <YesNo value={row.offersRefresh} />
+                </Cell>
+                {isAdmin && <Cell className="font-medium">{formatRupees(row.margin ?? 0)}</Cell>}
                 <Cell>
                   <ActiveBadge isActive={row.isActive} />
                 </Cell>
+                <ActionsCell>
+                  <ButtonLink href={`/hotels/${row.id}`} className="min-h-10! px-4!">
+                    Open <ChevronRight aria-hidden className="size-4" />
+                  </ButtonLink>
+                </ActionsCell>
               </tr>
             ))}
           </Table>

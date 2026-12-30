@@ -1,102 +1,72 @@
 "use client";
 
+import { ChevronRight, Plus } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
-import { Button } from "@/components/button";
-import { DeleteDialog, FormDialog } from "@/components/dialog";
-import { TextArea, TextField } from "@/components/form";
-import { DataView, PageHeader } from "@/components/list";
+import { ButtonLink } from "@/components/button";
+import { DataView } from "@/components/list";
+import { Finder, Sheet, SheetHeader } from "@/components/sheet";
+import { Tag } from "@/components/tag";
 import { useUser } from "@/components/user-context";
-import { api } from "@/lib/api";
-import { textOrNull } from "@/lib/form-data";
-import type { DayTemplate, Place } from "@/lib/types";
+import { matches } from "@/lib/find";
+import type { DayTemplate } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
-import { PlacePicker } from "./place-picker";
+
+const citiesOf = (day: DayTemplate) => [...new Set(day.places.map((place) => place.city))];
+
+// Every row has the same height, because long text is cut to one line. So a long day never pushes the others out of place.
+const DayRow = ({ day }: { day: DayTemplate }) => (
+  <li>
+    <Link href={`/day-templates/${day.id}`} className="flex items-center gap-4 rounded-box px-3 py-3.5 hover:bg-band">
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{day.title}</span>
+        <span className="block truncate text-sm text-muted">{day.places.map((place) => place.name).join(", ") || "No places"}</span>
+      </span>
+      <span className="hidden shrink-0 gap-1.5 sm:flex">
+        {citiesOf(day)
+          .slice(0, 2)
+          .map((city) => (
+            <Tag key={city}>{city}</Tag>
+          ))}
+      </span>
+      <ChevronRight aria-hidden className="size-5 shrink-0 text-muted" />
+    </Link>
+  </li>
+);
 
 export default function DayTemplatesPage() {
   const { isAdmin } = useUser();
-  const templates = useApi<DayTemplate[]>("/day-templates");
-  const places = useApi<Place[]>(isAdmin ? "/places" : null);
-  const [editing, setEditing] = useState<DayTemplate | "new" | null>(null);
-  const [deleting, setDeleting] = useState<DayTemplate | null>(null);
-  const [placeIds, setPlaceIds] = useState<string[]>([]);
-
-  const template = editing === "new" ? null : editing;
-
-  function open(target: DayTemplate | "new") {
-    setPlaceIds(target === "new" ? [] : target.places.map((place) => place.id));
-    setEditing(target);
-  }
-
-  async function save(data: FormData) {
-    const body = { title: data.get("title"), description: textOrNull(data, "description"), placeIds };
-    if (template) await api(`/day-templates/${template.id}`, { method: "PATCH", body });
-    else await api("/day-templates", { method: "POST", body });
-    setEditing(null);
-    templates.reload();
-  }
-
-  async function remove() {
-    await api(`/day-templates/${deleting?.id}`, { method: "DELETE" });
-    setDeleting(null);
-    templates.reload();
-  }
+  const days = useApi<DayTemplate[]>("/day-templates");
+  const [search, setSearch] = useState("");
 
   return (
-    <>
-      <PageHeader title="Day templates" description="A ready-made day: what to say, and which places to visit in order.">
+    <Sheet>
+      <SheetHeader title="Ready-made days" description="Write a day once. Then choose it in any quote.">
         {isAdmin && (
-          <Button variant="primary" disabled={!places.data} onClick={() => open("new")}>
-            Add day template
-          </Button>
+          <ButtonLink href="/day-templates/new" variant="primary">
+            <Plus aria-hidden className="size-4" /> New day
+          </ButtonLink>
         )}
-      </PageHeader>
+      </SheetHeader>
 
-      <DataView state={templates} isEmpty={(rows) => rows.length === 0} empty="No day templates yet.">
-        {(rows) => (
-          <ul className="grid gap-4 md:grid-cols-2">
-            {rows.map((row) => (
-              <li key={row.id} className="flex flex-col rounded-lg border border-line bg-white p-5">
-                <h2 className="font-bold text-balance">{row.title}</h2>
-                {row.description && <p className="mt-1 text-sm whitespace-pre-line text-muted">{row.description}</p>}
-                <ol className="mt-4 flex-1 border-l-2 border-marigold pl-4 text-sm">
-                  {row.places.map((place) => (
-                    <li key={place.id} className="py-1">
-                      {place.name} <span className="text-muted">{place.city}</span>
-                    </li>
-                  ))}
-                </ol>
-                {isAdmin && (
-                  <div className="mt-3 flex gap-3">
-                    <Button variant="quiet" disabled={!places.data} onClick={() => open(row)}>Edit</Button>
-                    <Button variant="quiet" onClick={() => setDeleting(row)}>Delete</Button>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+      <DataView state={days} isEmpty={(rows) => rows.length === 0} empty="No days yet. Press New day to write the first one.">
+        {(rows) => {
+          const found = rows.filter((day) =>
+            matches([day.title, ...day.places.flatMap((place) => [place.name, place.city])].join(" "), search),
+          );
+          return (
+            <>
+              <Finder label="Find a day, a place or a city" value={search} onChange={setSearch} />
+              <ul className="-mx-3 divide-y divide-line">
+                {found.map((day) => (
+                  <DayRow key={day.id} day={day} />
+                ))}
+              </ul>
+              {found.length === 0 && <p className="py-8 text-center text-muted">Nothing found. Try another word.</p>}
+            </>
+          );
+        }}
       </DataView>
-
-      {editing && (
-        <FormDialog
-          title={template ? "Edit day template" : "Add day template"}
-          submitLabel="Save day template"
-          onSubmit={save}
-          onClose={() => setEditing(null)}
-        >
-          <TextField label="Title" name="title" defaultValue={template?.title} required />
-          <TextArea label="Description" name="description" defaultValue={template?.description ?? ""} />
-          <PlacePicker places={places.data ?? []} value={placeIds} onChange={setPlaceIds} />
-        </FormDialog>
-      )}
-      {deleting && (
-        <DeleteDialog
-          title={`Delete “${deleting.title}”?`}
-          message="The places in it are kept."
-          onConfirm={remove}
-          onClose={() => setDeleting(null)}
-        />
-      )}
-    </>
+    </Sheet>
   );
 }

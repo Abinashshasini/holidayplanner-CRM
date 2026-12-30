@@ -1,102 +1,87 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/button";
-import { DeleteDialog, FormDialog } from "@/components/dialog";
-import { SelectField, TextField } from "@/components/form";
-import { ActionsCell, Cell, DataView, Filters, FilterSelect, PageHeader, Table } from "@/components/list";
+import { DataView } from "@/components/list";
+import { Finder, Sheet, SheetHeader } from "@/components/sheet";
+import { useToast } from "@/components/toast";
 import { useUser } from "@/components/user-context";
 import { api } from "@/lib/api";
-import type { City, Place } from "@/lib/types";
+import { isSameName, matches } from "@/lib/find";
+import type { City, DayTemplate, Hotel, Place } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
+import { AddLine, CitySection } from "./city-section";
 
 export default function PlacesPage() {
   const { isAdmin } = useUser();
-  const [cityId, setCityId] = useState("");
+  const toast = useToast();
   const cities = useApi<City[]>("/cities");
-  const places = useApi<Place[]>(cityId ? `/places?cityId=${cityId}` : "/places");
-  const [editing, setEditing] = useState<Place | "new" | null>(null);
-  const [deleting, setDeleting] = useState<Place | null>(null);
+  const places = useApi<Place[]>("/places");
+  const hotels = useApi<Hotel[]>("/hotels");
+  const days = useApi<DayTemplate[]>("/day-templates");
+  const [search, setSearch] = useState("");
+  const [openIds, setOpenIds] = useState<string[]>([]); // all closed at first, so every city fits on the screen
 
-  const place = editing === "new" ? null : editing;
-  const cityOptions = cities.data?.map((city) => (
-    <option key={city.id} value={city.id}>
-      {city.name}
-    </option>
-  ));
-
-  async function save(data: FormData) {
-    const body = { cityId: data.get("cityId"), name: data.get("name") };
-    if (place) await api(`/places/${place.id}`, { method: "PATCH", body });
-    else await api("/places", { method: "POST", body });
-    setEditing(null);
-    places.reload();
-  }
-
-  async function remove() {
-    await api(`/places/${deleting?.id}`, { method: "DELETE" });
-    setDeleting(null);
-    places.reload();
-  }
+  const all = [cities, places, hotels, days];
+  const isReady = cities.data && places.data && hotels.data && days.data;
+  const state = {
+    data: isReady ? { cities: cities.data!, places: places.data!, hotels: hotels.data!, days: days.data! } : undefined,
+    error: all.find((part) => part.error)?.error,
+    loading: all.some((part) => part.loading),
+    reload: () => all.forEach((part) => part.reload()),
+  };
 
   return (
-    <>
-      <PageHeader title="Places" description="Sights you can add to a day template.">
-        {isAdmin && (
-          <Button variant="primary" disabled={!cities.data} onClick={() => setEditing("new")}>
-            Add place
-          </Button>
-        )}
-      </PageHeader>
+    <Sheet>
+      <SheetHeader title="Cities and places" description="Press a city to see its places." />
+      <DataView state={state}>
+        {(data) => {
+          const isSearching = search.trim() !== "";
+          const rows = data.cities
+            .map((city) => {
+              const inCity = data.places.filter((place) => place.cityId === city.id);
+              // The name of the city shows all its places. Any other word shows only the places that match.
+              return { city, inCity, shown: matches(city.name, search) ? inCity : inCity.filter((place) => matches(place.name, search)) };
+            })
+            .filter((row) => !isSearching || row.shown.length > 0 || matches(row.city.name, search));
 
-      <Filters>
-        <FilterSelect aria-label="City" value={cityId} onChange={(e) => setCityId(e.target.value)}>
-          <option value="">All cities</option>
-          {cityOptions}
-        </FilterSelect>
-      </Filters>
+          async function addCity(name: string) {
+            if (data.cities.some((city) => isSameName(city.name, name))) throw new Error(`${name} is already in the list.`);
+            const city = await api<City>("/cities", { method: "POST", body: { name } });
+            setSearch("");
+            setOpenIds([...openIds, city.id]); // open, so its first place can be typed at once
+            state.reload();
+            toast(`${name} added`);
+          }
 
-      <DataView state={places} isEmpty={(rows) => rows.length === 0} empty="No places here yet.">
-        {(rows) => (
-          <Table head={isAdmin ? ["Place", "City", ""] : ["Place", "City"]}>
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <Cell className="font-medium">{row.name}</Cell>
-                <Cell>{row.city}</Cell>
-                {isAdmin && (
-                  <ActionsCell>
-                    <Button variant="quiet" onClick={() => setEditing(row)}>Edit</Button>
-                    <Button variant="quiet" onClick={() => setDeleting(row)}>Delete</Button>
-                  </ActionsCell>
-                )}
-              </tr>
-            ))}
-          </Table>
-        )}
+          return (
+            <>
+              {data.cities.length > 0 && <Finder label="Find a city or a place" value={search} onChange={setSearch} />}
+              <ul className="divide-y divide-line">
+                {rows.map(({ city, inCity, shown }) => (
+                  <CitySection
+                    key={city.id}
+                    city={city}
+                    cities={data.cities}
+                    places={inCity}
+                    shown={shown}
+                    hotels={data.hotels.filter((hotel) => hotel.cityId === city.id)}
+                    days={data.days}
+                    isOpen={isSearching || openIds.includes(city.id)}
+                    onToggle={() => setOpenIds(openIds.includes(city.id) ? openIds.filter((id) => id !== city.id) : [...openIds, city.id])}
+                    reload={state.reload}
+                  />
+                ))}
+              </ul>
+              {isSearching && rows.length === 0 && <p className="py-8 text-center text-muted">Nothing found. Try another word.</p>}
+              {isAdmin && !isSearching && (
+                <div className="mt-5">
+                  <AddLine label="Add a city" placeholder="Add a city" button="Add city" onAdd={addCity} />
+                </div>
+              )}
+            </>
+          );
+        }}
       </DataView>
-
-      {editing && (
-        <FormDialog
-          title={place ? "Edit place" : "Add place"}
-          submitLabel="Save place"
-          onSubmit={save}
-          onClose={() => setEditing(null)}
-        >
-          <SelectField label="City" name="cityId" defaultValue={place?.cityId ?? cityId} required>
-            <option value="">Choose a city</option>
-            {cityOptions}
-          </SelectField>
-          <TextField label="Place name" name="name" defaultValue={place?.name} required />
-        </FormDialog>
-      )}
-      {deleting && (
-        <DeleteDialog
-          title={`Delete ${deleting.name}?`}
-          message="A place that is used in a day template cannot be deleted."
-          onConfirm={remove}
-          onClose={() => setDeleting(null)}
-        />
-      )}
-    </>
+    </Sheet>
   );
 }

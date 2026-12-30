@@ -1,11 +1,13 @@
 "use client";
 
+import { ArrowLeft, Hotel as HotelIcon } from "lucide-react";
+import { Panel } from "@/components/panel";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/button";
 import { DetailList } from "@/components/detail-list";
-import { DataView, PageHeader } from "@/components/list";
+import { ActiveBadge, DataView, PageHeader, Stars, YesNo } from "@/components/list";
 import { useUser } from "@/components/user-context";
 import { formatRupees } from "@/lib/format";
 import type { City, Hotel } from "@/lib/types";
@@ -22,8 +24,8 @@ export default function HotelPage() {
 
   return (
     <>
-      <Link href="/hotels" className="mb-3 inline-block text-sm text-lagoon hover:underline">
-        Back to hotels
+      <Link href="/hotels" className="mb-3 inline-flex items-center gap-2 text-sm hover:underline">
+        <ArrowLeft aria-hidden className="size-4" /> All hotels
       </Link>
       <DataView state={hotel}>
         {(data) => (
@@ -31,28 +33,35 @@ export default function HotelPage() {
             <PageHeader title={data.name} description={data.city}>
               {isAdmin && (
                 <Button disabled={!cities.data} onClick={() => setIsEditing(true)}>
-                  Edit hotel
+                  Change details
                 </Button>
               )}
             </PageHeader>
-            <DetailList
-              items={[
-                ["Address", data.address],
-                ["Phone", data.phone],
-                ["Stars", data.stars],
-                ["Refresh", data.offersRefresh ? "Yes" : "No"],
-                ["Status", data.isActive ? "Active" : "Off"],
-                ...(isAdmin ? [["Margin", `${formatRupees(data.margin ?? 0)} per room, per night`] as const] : []),
-                [
-                  "Map",
-                  data.mapsUrl && (
-                    <a href={data.mapsUrl} target="_blank" rel="noreferrer" className="text-lagoon hover:underline">
-                      Open in Google Maps
-                    </a>
-                  ),
-                ],
-              ]}
-            />
+            <Panel title="Details" icon={HotelIcon} flush>
+              <DetailList
+                items={[
+                  ["Address", data.address],
+                  ["Phone", data.phone],
+                  ["Stars", <Stars key="stars" count={data.stars} />],
+                  ["Refreshment room", <YesNo key="refresh" value={data.offersRefresh} />],
+                  ["Status", <ActiveBadge key="status" isActive={data.isActive} />],
+                  ...(isAdmin ? [["Our margin", `${formatRupees(data.margin ?? 0)} per room, per night`] as const] : []),
+                  [
+                    "Map",
+                    data.mapsUrl && (
+                      <a
+                        href={data.mapsUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="underline decoration-line decoration-2 underline-offset-4 hover:decoration-ink"
+                      >
+                        Open in Google Maps
+                      </a>
+                    ),
+                  ],
+                ]}
+              />
+            </Panel>
             {isAdmin && <HotelRates hotelId={id} />}
             {isEditing && (
               <HotelDialog

@@ -16,10 +16,17 @@ export default function AccountPage() {
   return (
     <>
       <PageHeader title="Change password" description="You will be logged out on every device and log in again with the new password." />
-      <div className="max-w-md rounded-lg border border-line bg-white p-5">
+      <div className="max-w-md rounded-box border border-line bg-white p-5">
         <Form onSubmit={changePassword} submitLabel="Change password">
           <TextField label="Current password" name="currentPassword" type="password" autoComplete="current-password" required />
-          <TextField label="New password" name="newPassword" type="password" autoComplete="new-password" hint="At least 10 characters" required />
+          <TextField
+            label="New password"
+            name="newPassword"
+            type="password"
+            autoComplete="new-password"
+            hint="At least 10 characters"
+            required
+          />
         </Form>
       </div>
     </>

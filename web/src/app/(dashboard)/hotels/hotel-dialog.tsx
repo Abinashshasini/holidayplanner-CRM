@@ -27,7 +27,7 @@ export function HotelDialog({ hotel, cities, onSaved, onClose }: Props) {
   }
 
   return (
-    <FormDialog title={hotel ? "Edit hotel" : "Add hotel"} submitLabel="Save hotel" onSubmit={save} onClose={onClose}>
+    <FormDialog title={hotel ? "Change hotel" : "Add hotel"} submitLabel="Save" onSubmit={save} onClose={onClose}>
       <FieldRow>
         <TextField label="Hotel name" name="name" defaultValue={hotel?.name} required />
         <SelectField label="City" name="cityId" defaultValue={hotel?.cityId ?? ""} required>
@@ -51,16 +51,16 @@ export function HotelDialog({ hotel, cities, onSaved, onClose }: Props) {
         </SelectField>
       </FieldRow>
       <TextField
-        label="Margin (₹)"
+        label="Our margin (₹)"
         name="margin"
         type="number"
         min={0}
         defaultValue={hotel?.margin ?? 0}
-        hint="Added per room, per night"
+        hint="We add this to the hotel price, for each room and night"
       />
       <div className="flex flex-wrap gap-6">
-        <Checkbox label="Offers refresh" name="offersRefresh" defaultChecked={hotel?.offersRefresh} />
-        <Checkbox label="Active" name="isActive" defaultChecked={hotel?.isActive ?? true} />
+        <Checkbox label="Has refreshment rooms for early arrivals" name="offersRefresh" defaultChecked={hotel?.offersRefresh} />
+        <Checkbox label="In use" name="isActive" defaultChecked={hotel?.isActive ?? true} />
       </div>
     </FormDialog>
   );

@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Cell, DataView, Filters, PageHeader, Pager, Table } from "@/components/list";
-import { formatDateTime } from "@/lib/format";
+import { Avatar } from "@/components/avatar";
+import { ContactLinks } from "@/components/contact-links";
+import { ActionsCell, Cell, DataView, Filters, PageHeader, Pager, SearchField, Table } from "@/components/list";
+import { formatDate } from "@/lib/format";
 import type { Customer, Page } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
@@ -19,23 +21,18 @@ export default function CustomersPage() {
     return () => clearTimeout(timer);
   }, [text]);
 
-  const customers = useApi<Page<Customer>>(
-    `/customers?${new URLSearchParams({ search: query.search, page: String(query.page) })}`,
-  );
+  const customers = useApi<Page<Customer>>(`/customers?${new URLSearchParams({ search: query.search, page: String(query.page) })}`);
 
   return (
     <>
       <PageHeader title="Customers" description="A customer is added with their first enquiry." />
 
       <Filters>
-        <input
-          type="search"
+        <SearchField
           aria-label="Search customers"
           placeholder="Name or phone number"
-          maxLength={100}
           value={text}
           onChange={(event) => setText(event.target.value)}
-          className="min-h-9 w-full max-w-xs rounded-md border border-line bg-white px-3 py-1.5 text-sm"
         />
       </Filters>
 
@@ -46,17 +43,21 @@ export default function CustomersPage() {
       >
         {(data) => (
           <>
-            <Table head={["Name", "Phone", "Email", "Added"]}>
+            <Table head={["Name", "Phone", "Email", "Added", ""]}>
               {data.items.map((row) => (
                 <tr key={row.id}>
-                  <Cell className="font-semibold">
-                    <Link href={`/customers/${row.id}`} className="text-lagoon underline-offset-4 hover:underline">
+                  <Cell className="font-medium">
+                    <Link href={`/customers/${row.id}`} className="flex items-center gap-3 hover:underline underline-offset-4">
+                      <Avatar name={row.name} size="size-10 text-sm" />
                       {row.name}
                     </Link>
                   </Cell>
-                  <Cell>{row.phone}</Cell>
+                  <Cell className="whitespace-nowrap">{row.phone}</Cell>
                   <Cell>{row.email ?? <span className="text-muted">Not set</span>}</Cell>
-                  <Cell className="whitespace-nowrap">{formatDateTime(row.createdAt)}</Cell>
+                  <Cell className="whitespace-nowrap">{formatDate(row.createdAt.slice(0, 10))}</Cell>
+                  <ActionsCell>
+                    <ContactLinks name={row.name} phone={row.phone} />
+                  </ActionsCell>
                 </tr>
               ))}
             </Table>

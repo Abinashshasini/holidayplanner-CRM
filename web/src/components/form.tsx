@@ -37,7 +37,7 @@ export function Form({ onSubmit, submitLabel, onCancel, children }: FormProps) {
       <form onSubmit={handleSubmit} className="space-y-4">
         {children}
         {error && (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+          <p role="alert" className="rounded-box bg-danger-soft px-3 py-2 text-sm text-danger">
             {error.message}
           </p>
         )}
@@ -53,7 +53,7 @@ export function Form({ onSubmit, submitLabel, onCancel, children }: FormProps) {
 }
 
 const inputStyle =
-  "w-full rounded-md border border-line bg-white px-3 py-2 text-sm aria-invalid:border-danger disabled:bg-paper disabled:text-muted";
+  "w-full rounded-box border border-field bg-white px-3.5 pt-3.5 pb-3 text-base transition-colors placeholder:text-muted/75 hover:border-ink focus:border-primary focus:outline-1 focus:outline-offset-0 focus:outline-primary aria-invalid:border-danger disabled:border-line disabled:text-muted";
 
 type FieldProps = { label: string; name: string; hint?: string };
 
@@ -69,13 +69,17 @@ function useField(name: string, hint?: string) {
 
 function FieldFrame({ label, field, children }: { label: string; field: ReturnType<typeof useField>; children: React.ReactNode }) {
   return (
-    <div>
-      <label htmlFor={field.id} className="mb-1 block text-sm font-medium">
+    // The name sits on the border of the box, as in Material, and it never moves or disappears
+    <div className="group relative pt-2">
+      <label
+        htmlFor={field.id}
+        className={`absolute top-0 left-2.5 z-1 max-w-[calc(100%-1.25rem)] truncate rounded-box bg-white px-1 text-[0.8125rem] leading-4 ${field.error ? "text-danger" : "text-muted group-focus-within:text-primary"}`}
+      >
         {label}
       </label>
       {children}
       {field.note && (
-        <p id={`${field.id}-note`} className={`mt-1 text-xs ${field.error ? "text-danger" : "text-muted"}`}>
+        <p id={`${field.id}-note`} className={`mt-1 ml-3.5 text-xs ${field.error ? "text-danger" : "text-muted"}`}>
           {field.note}
         </p>
       )}
@@ -113,13 +117,11 @@ export function SelectField({ label, hint, name, ...props }: FieldProps & React.
 export function Checkbox({ label, ...props }: { label: string } & React.ComponentProps<"input">) {
   return (
     <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" className="size-4 accent-lagoon" {...props} />
+      <input type="checkbox" className="size-5 accent-primary" {...props} />
       {label}
     </label>
   );
 }
 
 // Two fields side by side, or stacked on a phone
-export const FieldRow = ({ children }: { children: React.ReactNode }) => (
-  <div className="grid gap-4 sm:grid-cols-2">{children}</div>
-);
+export const FieldRow = ({ children }: { children: React.ReactNode }) => <div className="grid gap-4 sm:grid-cols-2">{children}</div>;

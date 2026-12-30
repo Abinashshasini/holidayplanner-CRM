@@ -1,10 +1,12 @@
 "use client";
 
+import { IndianRupee, Plus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/button";
 import { DeleteDialog, FormDialog } from "@/components/dialog";
 import { FieldRow, SelectField, TextField } from "@/components/form";
-import { ActionsCell, Cell, DataView, Table } from "@/components/list";
+import { ActionsCell, Cell, DataView, DeleteButton, EditButton, Table } from "@/components/list";
+import { Panel } from "@/components/panel";
 import { api } from "@/lib/api";
 import { numberOrNull } from "@/lib/form-data";
 import { formatDate, formatRupees } from "@/lib/format";
@@ -43,31 +45,34 @@ export function HotelRates({ hotelId }: { hotelId: string }) {
   }
 
   return (
-    <section>
-      <div className="mb-3 flex items-center justify-between gap-4">
-        <h2 className="text-lg font-bold">Room rates</h2>
+    <Panel
+      title="Room rates"
+      icon={IndianRupee}
+      flush
+      className="mt-5"
+      action={
         <Button variant="primary" onClick={() => setEditing("new")}>
-          Add rate
+          <Plus aria-hidden className="size-4" /> Add rate
         </Button>
-      </div>
-
+      }
+    >
       <DataView state={rates} isEmpty={(rows) => rows.length === 0} empty="No rates yet. Add one for each season.">
         {(rows) => (
-          <Table head={["Room", "Meal plan", "Season", "B2B price", "Extra bed", ""]}>
+          <Table head={["Room", "Meals", "Season", "Price we pay", "Extra bed", ""]}>
             {rows.map((row) => (
               <tr key={row.id}>
                 <Cell className="font-medium">{row.roomType}</Cell>
                 <Cell>
-                  {row.mealPlan} <span className="text-muted">{mealPlans[row.mealPlan]}</span>
+                  {mealPlans[row.mealPlan]} <span className="text-muted">({row.mealPlan})</span>
                 </Cell>
                 <Cell className="whitespace-nowrap">
                   {formatDate(row.startDate)} to {formatDate(row.endDate)}
                 </Cell>
-                <Cell>{formatRupees(row.b2bPrice)}</Cell>
+                <Cell className="font-medium">{formatRupees(row.b2bPrice)}</Cell>
                 <Cell>{formatRupees(row.extraBedPrice)}</Cell>
                 <ActionsCell>
-                  <Button variant="quiet" onClick={() => setEditing(row)}>Edit</Button>
-                  <Button variant="quiet" onClick={() => setDeleting(row)}>Delete</Button>
+                  <EditButton name={row.roomType} onClick={() => setEditing(row)} />
+                  <DeleteButton name={row.roomType} onClick={() => setDeleting(row)} />
                 </ActionsCell>
               </tr>
             ))}
@@ -76,13 +81,13 @@ export function HotelRates({ hotelId }: { hotelId: string }) {
       </DataView>
 
       {editing && (
-        <FormDialog title={rate ? "Edit rate" : "Add rate"} submitLabel="Save rate" onSubmit={save} onClose={() => setEditing(null)}>
+        <FormDialog title={rate ? "Change rate" : "Add rate"} submitLabel="Save" onSubmit={save} onClose={() => setEditing(null)}>
           <FieldRow>
             <TextField label="Room type" name="roomType" list="room-types" defaultValue={rate?.roomType} required />
-            <SelectField label="Meal plan" name="mealPlan" defaultValue={rate?.mealPlan ?? "CP"}>
+            <SelectField label="Meals" name="mealPlan" defaultValue={rate?.mealPlan ?? "CP"}>
               {Object.entries(mealPlans).map(([code, meaning]) => (
                 <option key={code} value={code}>
-                  {code}: {meaning}
+                  {meaning} ({code})
                 </option>
               ))}
             </SelectField>
@@ -97,8 +102,23 @@ export function HotelRates({ hotelId }: { hotelId: string }) {
             <TextField label="Last night" name="endDate" type="date" defaultValue={rate?.endDate} required />
           </FieldRow>
           <FieldRow>
-            <TextField label="B2B price (₹)" name="b2bPrice" type="number" min={1} defaultValue={rate?.b2bPrice} hint="Per room, per night" required />
-            <TextField label="Extra bed (₹)" name="extraBedPrice" type="number" min={0} defaultValue={rate?.extraBedPrice ?? 0} hint="Per night" />
+            <TextField
+              label="Price we pay (₹)"
+              name="b2bPrice"
+              type="number"
+              min={1}
+              defaultValue={rate?.b2bPrice}
+              hint="Per room, per night"
+              required
+            />
+            <TextField
+              label="Extra bed (₹)"
+              name="extraBedPrice"
+              type="number"
+              min={0}
+              defaultValue={rate?.extraBedPrice ?? 0}
+              hint="Per night"
+            />
           </FieldRow>
         </FormDialog>
       )}
@@ -110,6 +130,6 @@ export function HotelRates({ hotelId }: { hotelId: string }) {
           onClose={() => setDeleting(null)}
         />
       )}
-    </section>
+    </Panel>
   );
 }

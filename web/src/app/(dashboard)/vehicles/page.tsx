@@ -1,10 +1,12 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import { useState } from "react";
+import { CarArt } from "@/components/art/car-art";
 import { Button } from "@/components/button";
 import { FormDialog } from "@/components/dialog";
 import { Checkbox, FieldRow, TextField } from "@/components/form";
-import { ActionsCell, ActiveBadge, Cell, DataView, PageHeader, Table } from "@/components/list";
+import { ActionsCell, ActiveBadge, Cell, DataView, EditButton, PageHeader, Table } from "@/components/list";
 import { useUser } from "@/components/user-context";
 import { api } from "@/lib/api";
 import { isChecked, numberOrNull } from "@/lib/form-data";
@@ -24,6 +26,7 @@ export default function VehiclesPage() {
       name: data.get("name"),
       seats: numberOrNull(data, "seats"),
       pricePerDay: numberOrNull(data, "pricePerDay"),
+      kmPerDay: numberOrNull(data, "kmPerDay"),
       isActive: isChecked(data, "isActive"),
     };
     if (vehicle) await api(`/vehicles/${vehicle.id}`, { method: "PATCH", body });
@@ -37,25 +40,31 @@ export default function VehiclesPage() {
       <PageHeader title="Vehicles" description="Switch a vehicle off when you stop using it. Old quotes will still need it.">
         {isAdmin && (
           <Button variant="primary" onClick={() => setEditing("new")}>
-            Add vehicle
+            <Plus aria-hidden className="size-4" /> Add vehicle
           </Button>
         )}
       </PageHeader>
 
       <DataView state={vehicles} isEmpty={(rows) => rows.length === 0} empty="No vehicles yet.">
         {(rows) => (
-          <Table head={["Vehicle", "Seats", ...(isAdmin ? ["Price per day"] : []), "Status", ...(isAdmin ? [""] : [])]}>
+          <Table head={["Vehicle", "Seats", "Km per day", ...(isAdmin ? ["Price per day"] : []), "Status", ...(isAdmin ? [""] : [])]}>
             {rows.map((row) => (
               <tr key={row.id}>
-                <Cell className="font-medium">{row.name}</Cell>
-                <Cell>{row.seats}</Cell>
-                {isAdmin && <Cell>{formatRupees(row.pricePerDay ?? 0)}</Cell>}
+                <Cell>
+                  <div className="flex items-center gap-4 font-medium">
+                    <CarArt seats={row.seats} className="w-24 shrink-0" />
+                    {row.name}
+                  </div>
+                </Cell>
+                <Cell>{row.seats} seats</Cell>
+                <Cell>{row.kmPerDay} km</Cell>
+                {isAdmin && <Cell className="font-medium">{formatRupees(row.pricePerDay ?? 0)}</Cell>}
                 <Cell>
                   <ActiveBadge isActive={row.isActive} />
                 </Cell>
                 {isAdmin && (
                   <ActionsCell>
-                    <Button variant="quiet" onClick={() => setEditing(row)}>Edit</Button>
+                    <EditButton name={row.name} onClick={() => setEditing(row)} />
                   </ActionsCell>
                 )}
               </tr>
@@ -65,13 +74,30 @@ export default function VehiclesPage() {
       </DataView>
 
       {editing && (
-        <FormDialog title={vehicle ? "Edit vehicle" : "Add vehicle"} submitLabel="Save vehicle" onSubmit={save} onClose={() => setEditing(null)}>
+        <FormDialog title={vehicle ? "Change vehicle" : "Add vehicle"} submitLabel="Save" onSubmit={save} onClose={() => setEditing(null)}>
           <TextField label="Vehicle name" name="name" defaultValue={vehicle?.name} required />
           <FieldRow>
             <TextField label="Seats" name="seats" type="number" min={1} defaultValue={vehicle?.seats} required />
-            <TextField label="Price per day (₹)" name="pricePerDay" type="number" min={1} defaultValue={vehicle?.pricePerDay} hint="Includes toll and parking" required />
+            <TextField
+              label="Price per day (₹)"
+              name="pricePerDay"
+              type="number"
+              min={1}
+              defaultValue={vehicle?.pricePerDay}
+              hint="Includes toll and parking"
+              required
+            />
           </FieldRow>
-          <Checkbox label="Active" name="isActive" defaultChecked={vehicle?.isActive ?? true} />
+          <TextField
+            label="Kilometres per day"
+            name="kmPerDay"
+            type="number"
+            min={1}
+            defaultValue={vehicle?.kmPerDay ?? 120}
+            hint="The daily price covers this distance. It is printed on the quote."
+            required
+          />
+          <Checkbox label="In use" name="isActive" defaultChecked={vehicle?.isActive ?? true} />
         </FormDialog>
       )}
     </>

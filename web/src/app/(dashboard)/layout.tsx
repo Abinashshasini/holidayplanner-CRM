@@ -1,7 +1,8 @@
 "use client";
 
 import { DataView } from "@/components/list";
-import { Sidebar } from "@/components/sidebar";
+import { ToastProvider } from "@/components/toast";
+import { TopBar } from "@/components/top-bar";
 import { UserProvider } from "@/components/user-context";
 import type { SessionUser } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
@@ -14,12 +15,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <DataView state={me}>
       {(user) => (
         <UserProvider value={user}>
-          <div className="min-h-dvh lg:flex">
-            <Sidebar />
-            <main className="min-w-0 flex-1 p-4 sm:p-8">
-              <div className="mx-auto max-w-6xl">{children}</div>
+          <ToastProvider>
+            <TopBar />
+            <main className="px-3 pt-6 pb-20 sm:px-6 lg:ml-60">
+              <div className="mx-auto max-w-[88rem]">{children}</div>
             </main>
-          </div>
+          </ToastProvider>
         </UserProvider>
       )}
     </DataView>

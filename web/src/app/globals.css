@@ -1,34 +1,96 @@
 @import "tailwindcss";
 
+/*
+  The colours of holidayplanner.agency: white, black and cream, with orange for what you can press.
+  Change a colour here and it changes everywhere.
+*/
 @theme {
-  --font-sans: var(--font-hanken), system-ui, sans-serif;
-  --color-paper: #f4f7f6;
-  --color-ink: #16282b;
-  --color-muted: #586b6e;
-  --color-line: #d9e2e1;
-  --color-lagoon: #0e6066;
-  --color-lagoon-dark: #0a3d42;
-  --color-lagoon-soft: #e1efee;
-  --color-marigold: #f0a51f;
-  --color-marigold-ink: #865200;
-  --color-marigold-soft: #fdf1d8;
-  --color-danger: #b0281f;
-  --color-danger-soft: #fbeae8;
+  --font-sans: var(--font-overused), system-ui, sans-serif;
+  --radius-box: 0.625rem; /* cards, buttons and inputs */
+  --color-paper: #f6f3ee; /* page: the cream of the website, so white cards stand out */
+  --color-band: #f6f3ee; /* quiet areas inside a white card */
+  --color-track: #ebe5da; /* the columns behind the enquiry cards */
+  --color-ink: #1b1a17; /* text, the menu on the left, and what is selected */
+  --color-muted: #5f5b53;
+  --color-line: #e4ded4;
+  --color-field: #8f887c; /* input borders: 3.5 to 1 on white, so they are easy to see */
+  /* Orange means "press here" or "do this now", and nothing else.
+     The website has #c8641e. This is one touch darker, so white text on a button is easy to read. */
+  --color-primary: #bb5b1b;
+  --color-primary-dark: #9a4a16; /* orange text, and a button under the mouse */
+  --color-primary-soft: #fbebd9;
+  --color-primary-light: #f2b872; /* orange on black */
+  /* Tags: a soft colour with dark text of the same colour */
+  --color-late: #b3261e;
+  --color-late-soft: #fce0dd;
+  --color-sand: #f7e9b4; /* not sent yet */
+  --color-sand-soft: #faf2d3;
+  --color-sand-ink: #5f4a00;
+  --color-mist: #3a8a84; /* talking */
+  --color-mist-soft: #d6ebe8;
+  --color-mist-ink: #1f5a57;
+  --color-leaf: #2c7d52; /* booked */
+  --color-leaf-soft: #d9efe0;
+  --color-leaf-ink: #1d5a3a;
+  --color-danger: #b3261e;
+  --color-danger-soft: #fcebe9;
+  /* A card has a thin line and a soft shadow. A menu or a dialog floats higher, so its shadow is bigger. */
+  --shadow-card: 0 0 0 1px rgb(27 26 23 / 0.07), 0 1px 2px rgb(27 26 23 / 0.04), 0 6px 16px -6px rgb(27 26 23 / 0.1);
+  --shadow-menu: 0 0 0 1px var(--color-line), 0 16px 40px -8px rgb(27 26 23 / 0.24);
 }
 
 @layer base {
   html {
     color-scheme: light;
+    font-size: 106.25%; /* everything is a little bigger than normal, so it is easy to read */
   }
   body {
     @apply bg-paper text-ink font-sans antialiased;
+  }
+  h1,
+  h2 {
+    letter-spacing: -0.02em;
+  }
+  h1 {
+    font-weight: 600;
   }
   button:not(:disabled),
   select:not(:disabled) {
     cursor: pointer;
   }
+  dialog[open] {
+    animation: rise 0.18s ease-out;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
   :focus-visible {
-    outline: 2px solid var(--color-lagoon);
+    outline: 2px solid var(--color-primary);
     outline-offset: 2px;
+  }
+}
+
+/*
+  Our own arrow for every dropdown. The browser puts its arrow too close to the edge, and we cannot move it.
+  This is outside the layers on purpose, so it wins over the padding classes on a select.
+*/
+select {
+  appearance: none;
+  padding-right: 2.75rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235f5b53' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 1rem center;
+  background-size: 1.125rem;
+  background-repeat: no-repeat;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
   }
 }
