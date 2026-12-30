@@ -1,10 +1,9 @@
 import { z } from "zod";
 import { hasAtLeastOneField, NO_FIELDS_MESSAGE, requiredText } from "../../shared/validation";
 
-// The order of the ids is the visiting order
+// The order of the ids is the visiting order. It can be empty: a day of rest has no places.
 const placeIdsSchema = z
   .array(z.uuid("Invalid place id"), "placeIds must be a list of place ids")
-  .min(1, "Add at least one place")
   .refine((ids) => new Set(ids).size === ids.length, "A place can only be added once");
 
 export const createDayTemplateSchema = z.object({

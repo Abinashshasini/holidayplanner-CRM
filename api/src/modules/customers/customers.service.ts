@@ -6,7 +6,7 @@ import { toOffset } from "../../shared/pagination";
 import type { ListCustomersQuery, UpdateCustomerInput } from "./customers.validation";
 
 // In LIKE, % and _ mean "anything". The backslash makes them normal characters.
-const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
+export const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 
 function searchFilter(search?: string) {
   if (!search) return undefined;

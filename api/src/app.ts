@@ -5,11 +5,13 @@ import { errorHandler, notFoundHandler } from "./middleware/error-handler";
 import { authRouter } from "./modules/auth/auth.routes";
 import { citiesRouter } from "./modules/cities/cities.routes";
 import { customersRouter } from "./modules/customers/customers.routes";
+import { dashboardRouter } from "./modules/dashboard/dashboard.routes";
 import { dayTemplatesRouter } from "./modules/day-templates/day-templates.routes";
 import { enquiriesRouter } from "./modules/enquiries/enquiries.routes";
 import { hotelRatesRouter } from "./modules/hotel-rates/hotel-rates.routes";
 import { hotelsRouter } from "./modules/hotels/hotels.routes";
 import { placesRouter } from "./modules/places/places.routes";
+import { quotesRouter } from "./modules/quotes/quotes.routes";
 import { settingsRouter } from "./modules/settings/settings.routes";
 import { usersRouter } from "./modules/users/users.routes";
 import { vehiclesRouter } from "./modules/vehicles/vehicles.routes";
@@ -37,8 +39,10 @@ app.use("/api/settings", requireAdmin, settingsRouter);
 app.use("/api/users", requireAdmin, usersRouter);
 
 // Admin and sales
+app.use("/api/dashboard", dashboardRouter);
 app.use("/api/customers", customersRouter);
 app.use("/api/enquiries", enquiriesRouter);
+app.use("/api/quotes", quotesRouter);
 
 app.use(notFoundHandler); // after all routes
 app.use(errorHandler); // always last

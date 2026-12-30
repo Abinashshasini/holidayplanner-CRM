@@ -1,0 +1,115 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e2becefc-73a5-4aa1-87d8-437de2c182a0",
+  "prevIds": [
+    "1160c81f-e719-4c01-84ff-52592c835c86"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "settings",
+        "contact_numbers"
+      ],
+      "writes": [
+        "s|col|public.settings.contact_numbers",
+        "n|col|public.settings.contact_numbers",
+        "e|col|public.settings.contact_numbers"
+      ],
+      "reads": [
+        "n|tbl|public.settings",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "settings",
+        "upi_id"
+      ],
+      "writes": [
+        "s|col|public.settings.upi_id",
+        "n|col|public.settings.upi_id",
+        "e|col|public.settings.upi_id"
+      ],
+      "reads": [
+        "n|tbl|public.settings",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "settings",
+        "advance_percent"
+      ],
+      "writes": [
+        "s|col|public.settings.advance_percent",
+        "n|col|public.settings.advance_percent",
+        "e|col|public.settings.advance_percent"
+      ],
+      "reads": [
+        "n|tbl|public.settings",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "settings",
+        "name": "contact_numbers",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "''",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "settings",
+        "name": "upi_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "''",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "settings",
+        "name": "advance_percent",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "20",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

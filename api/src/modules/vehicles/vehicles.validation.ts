@@ -8,6 +8,10 @@ export const createVehicleSchema = z.object({
   pricePerDay: z
     .int32("Price per day must be a whole number of rupees")
     .positive("Price per day must be more than 0"),
+  kmPerDay: z
+    .int32("Kilometres per day must be a whole number")
+    .positive("Kilometres per day must be more than 0")
+    .optional(),
   // No .default(true): the database sets it, and PATCH must not reset it
   isActive: z.boolean("isActive must be true or false").optional(),
 });

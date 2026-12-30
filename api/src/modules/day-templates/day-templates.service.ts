@@ -56,7 +56,8 @@ export async function createDayTemplate(input: CreateDayTemplateInput) {
   // Both inserts succeed, or neither is saved
   const id = await db.transaction(async (tx) => {
     const [created] = await tx.insert(dayTemplates).values(template).returning();
-    await tx.insert(dayTemplatePlaces).values(toPlaceRows(created.id, placeIds));
+    // An insert without rows is an error, so skip it for a day without places
+    if (placeIds.length > 0) await tx.insert(dayTemplatePlaces).values(toPlaceRows(created.id, placeIds));
     return created.id;
   });
 
@@ -78,7 +79,7 @@ export async function updateDayTemplate(id: string, input: UpdateDayTemplateInpu
     // No placeIds sent means "keep the places as they are"
     if (placeIds) {
       await tx.delete(dayTemplatePlaces).where(eq(dayTemplatePlaces.dayTemplateId, id));
-      await tx.insert(dayTemplatePlaces).values(toPlaceRows(id, placeIds));
+      if (placeIds.length > 0) await tx.insert(dayTemplatePlaces).values(toPlaceRows(id, placeIds));
     }
   });
 

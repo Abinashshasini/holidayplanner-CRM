@@ -5,7 +5,9 @@ import {
   date,
   index,
   integer,
+  jsonb,
   numeric,
+  pgSequence,
   pgTable,
   primaryKey,
   text,
@@ -14,6 +16,14 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type {
+  QuoteDay,
+  QuoteDocument,
+  QuoteOption,
+  QuoteRefresh,
+  QuoteStop,
+  QuoteVehicle,
+} from '../modules/quotes/quotes.types';
 
 const timestamps = {
   createdAt: timestamp('created_at', { withTimezone: true })
@@ -133,12 +143,14 @@ export const vehicles = pgTable(
     name: text('name').notNull().unique(),
     seats: integer('seats').notNull(),
     pricePerDay: integer('price_per_day').notNull(), // includes toll and parking
+    kmPerDay: integer('km_per_day').notNull().default(120), // the price covers this distance
     isActive: boolean('is_active').notNull().default(true),
     ...timestamps,
   },
   (t) => [
     check('vehicles_seats_check', sql`${t.seats} > 0`),
     check('vehicles_price_per_day_check', sql`${t.pricePerDay} > 0`),
+    check('vehicles_km_per_day_check', sql`${t.kmPerDay} > 0`),
   ],
 );
 
@@ -160,6 +172,33 @@ export const settings = pgTable(
     })
       .notNull()
       .default(5),
+    // The biggest discount a sales user may give, as a percent of the price before GST
+    maxDiscountPercent: numeric('max_discount_percent', {
+      precision: 5,
+      scale: 2,
+      mode: 'number',
+    })
+      .notNull()
+      .default(5),
+    quoteValidDays: integer('quote_valid_days').notNull().default(7),
+
+    // Printed on every quote. In the lists, each line becomes one bullet.
+    companyAddress: text('company_address').notNull().default(''),
+    companyPhone: text('company_phone').notNull().default(''),
+    companyEmail: text('company_email').notNull().default(''),
+    companyWebsite: text('company_website').notNull().default(''),
+    gstin: text('gstin').notNull().default(''),
+    inclusions: text('inclusions').notNull().default(''),
+    exclusions: text('exclusions').notNull().default(''),
+    travelNotes: text('travel_notes').notNull().default(''),
+    cancellationPolicy: text('cancellation_policy').notNull().default(''),
+    paymentDetails: text('payment_details').notNull().default(''),
+    // Other people a customer can call, one on each line: "Travel desk: +91 ..."
+    contactNumbers: text('contact_numbers').notNull().default(''),
+    // The QR code on the quote is made from this
+    upiId: text('upi_id').notNull().default(''),
+    // How much of the price a customer pays to confirm. 0 leaves it out of the quote.
+    advancePercent: integer('advance_percent').notNull().default(20),
     ...timestamps,
   },
   (t) => [
@@ -169,6 +208,11 @@ export const settings = pgTable(
       sql`${t.marginPercent} BETWEEN 0 AND 100`,
     ),
     check('settings_gst_percent_check', sql`${t.gstPercent} BETWEEN 0 AND 100`),
+    check(
+      'settings_max_discount_percent_check',
+      sql`${t.maxDiscountPercent} BETWEEN 0 AND 100`,
+    ),
+    check('settings_quote_valid_days_check', sql`${t.quoteValidDays} BETWEEN 1 AND 90`),
   ],
 );
 
@@ -284,5 +328,84 @@ export const enquiries = pgTable(
     ),
     check('enquiries_hotel_stars_check', sql`${t.hotelStars} BETWEEN 1 AND 5`),
     check('enquiries_budget_check', sql`${t.budget} > 0`),
+  ],
+);
+
+export const quoteStatuses = ['draft', 'sent', 'accepted', 'rejected'] as const;
+
+// Gives the next quote number. Every version of one quote shares its number.
+export const quoteNumberSeq = pgSequence('quote_number_seq');
+
+// A quote is a frozen document. It keeps its own copy of every name and price,
+// so changing a hotel rate next month can never change a quote already sent.
+export const quotes = pgTable(
+  'quotes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    number: integer('number').notNull(),
+    version: integer('version').notNull().default(1),
+    status: text('status', { enum: quoteStatuses }).notNull().default('draft'),
+    enquiryId: uuid('enquiry_id')
+      .notNull()
+      .references(() => enquiries.id),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+
+    title: text('title').notNull(),
+    message: text('message'),
+    customerName: text('customer_name').notNull(),
+    customerPhone: text('customer_phone').notNull(),
+    salesName: text('sales_name').notNull(),
+    salesPhone: text('sales_phone').notNull(),
+
+    startDate: date('start_date').notNull(),
+    nights: integer('nights').notNull(),
+    adults: integer('adults').notNull(),
+    childrenAges: integer('children_ages')
+      .array()
+      .notNull()
+      .default(sql`'{}'::integer[]`),
+    rooms: integer('rooms').notNull(),
+    extraBeds: integer('extra_beds').notNull().default(0),
+    arrival: text('arrival'),
+    departure: text('departure'),
+
+    stops: jsonb('stops').$type<QuoteStop[]>().notNull(),
+    refresh: jsonb('refresh').$type<QuoteRefresh>(),
+    days: jsonb('days').$type<QuoteDay[]>().notNull(),
+    vehicle: jsonb('vehicle').$type<QuoteVehicle>(),
+    options: jsonb('options').$type<QuoteOption[]>().notNull(),
+    document: jsonb('document').$type<QuoteDocument>().notNull(),
+
+    marginPercent: numeric('margin_percent', { precision: 5, scale: 2, mode: 'number' }).notNull(),
+    gstPercent: numeric('gst_percent', { precision: 5, scale: 2, mode: 'number' }).notNull(),
+    validUntil: date('valid_until').notNull(),
+
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }), // accepted or rejected
+    acceptedOption: integer('accepted_option'), // 0 is the first option
+    ...timestamps,
+  },
+  (t) => [
+    unique().on(t.number, t.version),
+    index('quotes_enquiry_id_idx').on(t.enquiryId),
+    index('quotes_status_idx').on(t.status),
+    // Only one version of a quote can be accepted
+    uniqueIndex('quotes_one_accepted_key')
+      .on(t.number)
+      .where(sql`${t.status} = 'accepted'`),
+    check(
+      'quotes_status_check',
+      sql`${t.status} IN ('draft', 'sent', 'accepted', 'rejected')`,
+    ),
+    check('quotes_nights_check', sql`${t.nights} > 0`),
+    check('quotes_adults_check', sql`${t.adults} > 0`),
+    check('quotes_rooms_check', sql`${t.rooms} > 0`),
+    check('quotes_extra_beds_check', sql`${t.extraBeds} >= 0`),
+    check(
+      'quotes_accepted_option_check',
+      sql`(${t.status} = 'accepted') = (${t.acceptedOption} IS NOT NULL)`,
+    ),
   ],
 );

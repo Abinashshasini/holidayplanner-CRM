@@ -5,10 +5,13 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/**/*.test.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx src/db/seed.ts",
-    "db:create-admin": "tsx src/db/create-admin.ts"
+    "db:create-admin": "tsx src/db/create-admin.ts",
+    "db:demo": "tsx src/db/demo.ts",
+    "db:demo:remove": "tsx src/db/demo.ts remove"
   },
   "keywords": [],
   "author": "",
