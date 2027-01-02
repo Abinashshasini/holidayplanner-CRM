@@ -1,15 +1,15 @@
 "use client";
 
-import { ArrowLeft, Hotel as HotelIcon } from "lucide-react";
-import { Panel } from "@/components/panel";
-import Link from "next/link";
+import { Hotel as HotelIcon, Pencil } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+import { BackLink } from "@/components/back-link";
 import { Button } from "@/components/button";
 import { DetailList } from "@/components/detail-list";
-import { ActiveBadge, DataView, PageHeader, Stars, YesNo } from "@/components/list";
+import { ActiveBadge, DataView, PageHeader, Stars } from "@/components/list";
+import { Panel } from "@/components/panel";
 import { useUser } from "@/components/user-context";
-import { formatRupees } from "@/lib/format";
+import { formatPhone, formatRupees } from "@/lib/format";
 import type { City, Hotel } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 import { HotelDialog } from "../hotel-dialog";
@@ -24,16 +24,14 @@ export default function HotelPage() {
 
   return (
     <>
-      <Link href="/hotels" className="mb-3 inline-flex items-center gap-2 text-sm hover:underline">
-        <ArrowLeft aria-hidden className="size-4" /> All hotels
-      </Link>
+      <BackLink href="/hotels">All hotels</BackLink>
       <DataView state={hotel}>
         {(data) => (
           <>
             <PageHeader title={data.name} description={data.city}>
               {isAdmin && (
                 <Button disabled={!cities.data} onClick={() => setIsEditing(true)}>
-                  Change details
+                  <Pencil aria-hidden className="size-4" /> Change details
                 </Button>
               )}
             </PageHeader>
@@ -41,9 +39,16 @@ export default function HotelPage() {
               <DetailList
                 items={[
                   ["Address", data.address],
-                  ["Phone", data.phone],
+                  [
+                    "Phone",
+                    data.phone && (
+                      <a href={`tel:${data.phone}`} className="underline-offset-4 hover:underline">
+                        {formatPhone(data.phone)}
+                      </a>
+                    ),
+                  ],
                   ["Stars", <Stars key="stars" count={data.stars} />],
-                  ["Refreshment room", <YesNo key="refresh" value={data.offersRefresh} />],
+                  ["Refreshment room", data.offersRefresh ? "Yes" : "No"],
                   ["Status", <ActiveBadge key="status" isActive={data.isActive} />],
                   ...(isAdmin ? [["Our margin", `${formatRupees(data.margin ?? 0)} per room, per night`] as const] : []),
                   [

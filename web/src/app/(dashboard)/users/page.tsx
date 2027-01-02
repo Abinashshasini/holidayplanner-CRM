@@ -2,15 +2,15 @@
 
 import { Headset, KeyRound, Plus, ShieldCheck } from "lucide-react";
 import { useState } from "react";
-import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/button";
 import { FormDialog } from "@/components/dialog";
-import { Checkbox, FieldRow, SelectField, TextArea, TextField } from "@/components/form";
-import { ActionsCell, ActiveBadge, Cell, DataView, EditButton, PageHeader, Table } from "@/components/list";
+import { Checkbox, FieldRow, PasswordField, SelectField, TextArea, TextField } from "@/components/form";
+import { ActionsCell, ActiveBadge, Cell, DataView, EditButton, PageHeader, PersonCell, Row, RowButton, Table } from "@/components/list";
 import { Tag } from "@/components/tag";
 import { useUser } from "@/components/user-context";
 import { api } from "@/lib/api";
 import { isChecked, textOrNull } from "@/lib/form-data";
+import { formatPhone } from "@/lib/format";
 import type { User } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
@@ -59,37 +59,30 @@ export default function UsersPage() {
 
       <DataView state={users}>
         {(rows) => (
-          <Table head={["Name", "Email", "Phone", "Role", "Status", ""]}>
+          <Table head={["Name", "Phone", "Role", "Status", ""]}>
             {rows.map((row) => (
-              <tr key={row.id}>
-                <Cell>
-                  <div className="flex items-center gap-3 font-medium whitespace-nowrap">
-                    <Avatar name={row.name} size="size-10 text-sm" />
-                    <span>
-                      {row.name} {row.id === me.id && <span className="font-normal text-muted">(you)</span>}
-                    </span>
-                  </div>
-                </Cell>
-                <Cell>{row.email}</Cell>
-                <Cell>{row.phone}</Cell>
+              <Row key={row.id}>
+                <PersonCell name={row.name}>
+                  {row.email}
+                  {row.id === me.id && " (you)"}
+                </PersonCell>
+                <Cell className="whitespace-nowrap">{formatPhone(row.phone)}</Cell>
                 <Cell>
                   <Tag color={row.role === "admin" ? "ink" : "mist"} icon={row.role === "admin" ? ShieldCheck : Headset}>
                     {row.role === "admin" ? "Admin" : "Sales"}
                   </Tag>
                 </Cell>
-                <Cell>
+                <Cell onPhone="corner">
                   <ActiveBadge isActive={row.isActive} />
                 </Cell>
                 <ActionsCell>
                   <EditButton name={row.name} onClick={() => setEditing(row)} />
                   {/* Your own password is changed on the Password page */}
                   {row.id !== me.id && (
-                    <Button onClick={() => setResetting(row)} className="min-h-10! px-4!">
-                      <KeyRound aria-hidden className="size-4" /> Reset password
-                    </Button>
+                    <RowButton icon={KeyRound} label="Reset password" name={row.name} onClick={() => setResetting(row)} />
                   )}
                 </ActionsCell>
-              </tr>
+              </Row>
             ))}
           </Table>
         )}
@@ -102,16 +95,7 @@ export default function UsersPage() {
             <TextField label="Phone" name="phone" type="tel" defaultValue={user?.phone} hint="Shown on quotes" required />
           </FieldRow>
           <TextField label="Email" name="email" type="email" autoComplete="off" defaultValue={user?.email} hint="Used to log in" required />
-          {!user && (
-            <TextField
-              label="Password"
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              hint="At least 10 characters"
-              required
-            />
-          )}
+          {!user && <PasswordField label="Password" name="password" autoComplete="new-password" hint="At least 10 characters" required />}
           <SelectField
             label="Role"
             name="role"
@@ -123,7 +107,14 @@ export default function UsersPage() {
             <option value="admin">Admin</option>
           </SelectField>
           <TextArea label="Address" name="address" defaultValue={user?.address ?? ""} />
-          {user && !isSelf && <Checkbox label="Can log in" name="isActive" defaultChecked={user.isActive} />}
+          {user && !isSelf && (
+            <div>
+              <Checkbox label="Can log in" name="isActive" defaultChecked={user.isActive} />
+              <p className="mt-1 text-sm text-muted">
+                If you switch this off, their open enquiries wait until you give them to someone else.
+              </p>
+            </div>
+          )}
         </FormDialog>
       )}
       {resetting && (
@@ -133,10 +124,9 @@ export default function UsersPage() {
           onSubmit={resetPassword}
           onClose={() => setResetting(null)}
         >
-          <TextField
+          <PasswordField
             label="New password"
             name="newPassword"
-            type="password"
             autoComplete="new-password"
             hint="At least 10 characters. They are logged out everywhere."
             required

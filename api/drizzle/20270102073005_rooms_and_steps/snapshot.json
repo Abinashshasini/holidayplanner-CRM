@@ -1,0 +1,348 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d9d9768b-c2a5-4a73-bdab-2f0e584e7e27",
+  "prevIds": [
+    "ccca70b4-7070-410a-a2ee-58a641cfc45f"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "packages"
+      ],
+      "writes": [
+        "s|tbl|public.packages",
+        "n|tbl|public.packages",
+        "e|tbl|public.packages",
+        "n|rel|public.packages",
+        "n|type|public.packages",
+        "n|rel|public.packages_pkey",
+        "n|rel|public.packages_title_key"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "booking_stays",
+        "room_lines"
+      ],
+      "writes": [
+        "s|col|public.booking_stays.room_lines",
+        "n|col|public.booking_stays.room_lines",
+        "e|col|public.booking_stays.room_lines"
+      ],
+      "reads": [
+        "n|tbl|public.booking_stays",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "hotel_rates",
+        "sleeps"
+      ],
+      "writes": [
+        "s|col|public.hotel_rates.sleeps",
+        "n|col|public.hotel_rates.sleeps",
+        "e|col|public.hotel_rates.sleeps"
+      ],
+      "reads": [
+        "n|tbl|public.hotel_rates",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "places",
+        "about"
+      ],
+      "writes": [
+        "s|col|public.places.about",
+        "n|col|public.places.about",
+        "e|col|public.places.about"
+      ],
+      "reads": [
+        "n|tbl|public.places",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "quotes",
+        "arrival_time"
+      ],
+      "writes": [
+        "s|col|public.quotes.arrival_time",
+        "n|col|public.quotes.arrival_time",
+        "e|col|public.quotes.arrival_time"
+      ],
+      "reads": [
+        "n|tbl|public.quotes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "quotes",
+        "departure_time"
+      ],
+      "writes": [
+        "s|col|public.quotes.departure_time",
+        "n|col|public.quotes.departure_time",
+        "e|col|public.quotes.departure_time"
+      ],
+      "reads": [
+        "n|tbl|public.quotes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "hotel_rates"
+      ],
+      "writes": [
+        "s|ck|public.hotel_rates.hotel_rates_sleeps_check",
+        "n|ck|public.hotel_rates.hotel_rates_sleeps_check",
+        "e|ck|public.hotel_rates.hotel_rates_sleeps_check",
+        "n|con|public.hotel_rates.hotel_rates_sleeps_check"
+      ],
+      "reads": [
+        "n|tbl|public.hotel_rates",
+        "n|sch|public",
+        "n|col|public.hotel_rates.sleeps"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "packages",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "booking_stays",
+        "name": "room_lines",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'[]'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "hotel_rates",
+        "name": "sleeps",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "2",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "packages",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "packages",
+        "name": "title",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "packages",
+        "name": "plan",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "packages",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "packages",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "places",
+        "name": "about",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "quotes",
+        "name": "arrival_time",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "quotes",
+        "name": "departure_time",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "packages",
+        "name": "packages_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "packages",
+        "name": "packages_title_key",
+        "nameExplicit": false,
+        "columns": [
+          "title"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "hotel_rates",
+        "name": "hotel_rates_sleeps_check",
+        "value": "\"sleeps\" BETWEEN 1 AND 12",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

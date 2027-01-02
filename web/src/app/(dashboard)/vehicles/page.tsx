@@ -6,7 +6,7 @@ import { CarArt } from "@/components/art/car-art";
 import { Button } from "@/components/button";
 import { FormDialog } from "@/components/dialog";
 import { Checkbox, FieldRow, TextField } from "@/components/form";
-import { ActionsCell, ActiveBadge, Cell, DataView, EditButton, PageHeader, Table } from "@/components/list";
+import { ActionsCell, ActiveBadge, Cell, DataView, EditButton, PageHeader, Row, Table } from "@/components/list";
 import { useUser } from "@/components/user-context";
 import { api } from "@/lib/api";
 import { isChecked, numberOrNull } from "@/lib/form-data";
@@ -49,7 +49,7 @@ export default function VehiclesPage() {
         {(rows) => (
           <Table head={["Vehicle", "Seats", "Km per day", ...(isAdmin ? ["Price per day"] : []), "Status", ...(isAdmin ? [""] : [])]}>
             {rows.map((row) => (
-              <tr key={row.id}>
+              <Row key={row.id}>
                 <Cell>
                   <div className="flex items-center gap-4 font-medium">
                     <CarArt seats={row.seats} className="w-24 shrink-0" />
@@ -57,9 +57,13 @@ export default function VehiclesPage() {
                   </div>
                 </Cell>
                 <Cell>{row.seats} seats</Cell>
-                <Cell>{row.kmPerDay} km</Cell>
-                {isAdmin && <Cell className="font-medium">{formatRupees(row.pricePerDay ?? 0)}</Cell>}
-                <Cell>
+                <Cell label="Included each day:">{row.kmPerDay} km</Cell>
+                {isAdmin && (
+                  <Cell label="Price per day:" className="font-medium tabular-nums">
+                    {formatRupees(row.pricePerDay ?? 0)}
+                  </Cell>
+                )}
+                <Cell onPhone="corner">
                   <ActiveBadge isActive={row.isActive} />
                 </Cell>
                 {isAdmin && (
@@ -67,7 +71,7 @@ export default function VehiclesPage() {
                     <EditButton name={row.name} onClick={() => setEditing(row)} />
                   </ActionsCell>
                 )}
-              </tr>
+              </Row>
             ))}
           </Table>
         )}

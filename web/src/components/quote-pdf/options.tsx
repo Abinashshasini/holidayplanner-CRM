@@ -1,21 +1,24 @@
 import { Link, Text, View } from "@react-pdf/renderer";
-import { formatRupees, plural, quoteNumber, whatsAppLink } from "@/lib/format";
-import { mealPlans, type Quote, type QuoteOption, type QuoteStay } from "@/lib/types";
+import { byHotel, formatRupees, plural, quoteNumber, roomText } from "@/lib/format";
+import type { Quote, QuoteOption, QuoteStay } from "@/lib/types";
 import { Stars } from "./icons";
-import { color, people, s } from "./style";
+import { bookingLink, color, people, s } from "./style";
 
-function Stay({ place, stay, isFirst }: { place: string; stay: QuoteStay; isFirst: boolean }) {
+// One hotel with all its rooms
+function Stay({ place, rooms, isFirst }: { place: string; rooms: QuoteStay[]; isFirst: boolean }) {
+  const [{ hotel, stars }] = rooms;
+  const similar = [...new Set(rooms.flatMap((line) => line.similar))];
   return (
     <View style={{ paddingVertical: 9, borderTopWidth: isFirst ? 0 : 1, borderTopColor: color.line }}>
       <Text style={s.small}>{place}</Text>
       <View style={[s.row, { alignItems: "center", flexWrap: "wrap" }]}>
-        <Text style={{ fontSize: 11, fontWeight: 700, marginRight: 6 }}>{stay.hotel}</Text>
-        {stay.stars && <Stars count={stay.stars} color={color.orange} />}
+        <Text style={{ fontSize: 11, fontWeight: 700, marginRight: 6 }}>{hotel}</Text>
+        {stars && <Stars count={stars} color={color.orange} />}
       </View>
-      <Text>
-        {stay.roomType}, {mealPlans[stay.mealPlan].toLowerCase()}
-      </Text>
-      {stay.similar.length > 0 && <Text style={s.small}>or similar: {stay.similar.join(", ")}</Text>}
+      {rooms.map((line, i) => (
+        <Text key={i}>{roomText(line)}</Text>
+      ))}
+      {similar.length > 0 && <Text style={s.small}>or similar: {similar.join(", ")}</Text>}
     </View>
   );
 }
@@ -26,7 +29,7 @@ function Option({ quote, option, index, width }: OptionProps) {
   const { price } = option;
   const isOnly = quote.options.length === 1;
   const { advancePercent = 0 } = quote.document;
-  const message = `Hello, I want to book ${isOnly ? "" : `option ${index + 1} of `}quote ${quoteNumber(quote)}.`;
+  const what = `${isOnly ? "" : `option ${index + 1} of `}quote ${quoteNumber(quote)}`;
 
   return (
     <View style={{ width, borderWidth: 1, borderColor: color.line, borderRadius: 10, marginBottom: 14 }}>
@@ -40,25 +43,31 @@ function Option({ quote, option, index, width }: OptionProps) {
           for {people(quote.adults, quote.childrenAges.length)}, with {quote.gstPercent}% GST
         </Text>
         {price.discount > 0 && (
-          <Text style={{ fontSize: 9, fontWeight: 600 }}>{formatRupees(price.discount)} discount is already taken off</Text>
+          <Text style={{ fontSize: 9, fontWeight: 600 }}>
+            {price.quoted
+              ? `${formatRupees(price.quoted)} minus ${formatRupees(price.discount)} discount`
+              : `${formatRupees(price.discount)} discount is already taken off`}
+          </Text>
         )}
       </View>
       <View style={{ flexGrow: 1, paddingHorizontal: 15 }}>
         {quote.refresh && option.refresh && (
-          <Stay place={`${quote.refresh.city}, to freshen up on arrival`} stay={option.refresh} isFirst />
+          <Stay place={`${quote.refresh.city}, to freshen up on arrival`} rooms={[option.refresh]} isFirst />
         )}
-        {option.stays.map((stay, i) => (
-          <Stay
-            key={i}
-            place={`${quote.stops[i].city}, ${plural(quote.stops[i].nights, "night")}`}
-            stay={stay}
-            isFirst={i === 0 && !quote.refresh}
-          />
-        ))}
+        {option.stays.flatMap((lines, i) =>
+          byHotel(lines).map((rooms, n) => (
+            <Stay
+              key={`${i}-${n}`}
+              place={`${quote.stops[i].city}, ${plural(quote.stops[i].nights, "night")}`}
+              rooms={rooms}
+              isFirst={i === 0 && n === 0 && !quote.refresh}
+            />
+          )),
+        )}
       </View>
       <View style={{ padding: 15, paddingTop: 5 }}>
         <Link
-          src={`${whatsAppLink(quote.salesPhone)}?text=${encodeURIComponent(message)}`}
+          src={bookingLink(quote, what)}
           style={{
             backgroundColor: color.orange,
             color: "#fff",

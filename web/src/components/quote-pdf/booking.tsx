@@ -1,8 +1,8 @@
 import { Image, Link, Text, View } from "@react-pdf/renderer";
-import { formatDate, whatsAppLink } from "@/lib/format";
+import { formatDate, formatPhone, whatsAppLink } from "@/lib/format";
 import type { Quote } from "@/lib/types";
 import { QrCode } from "./icons";
-import { color, readablePhone, s, splitLabel, toLines } from "./style";
+import { color, s, splitLabel, toLines } from "./style";
 
 const COMPANY = "Holiday Planner Tours and Travels";
 
@@ -60,7 +60,7 @@ export function Booking({ quote }: { quote: Quote }) {
   const { document: company } = quote;
   const { advancePercent = 0 } = company;
   const contacts = toLines(company.contactNumbers).map((item) => splitLabel(item) ?? ["", item]);
-  const phone = readablePhone(quote.salesPhone);
+  const phone = formatPhone(quote.salesPhone);
   const pay = advancePercent > 0 ? `Pay ${advancePercent}% of the price` : "Pay the booking amount";
 
   return (

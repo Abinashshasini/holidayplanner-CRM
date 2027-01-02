@@ -17,12 +17,14 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import type {
+  PackagePlan,
   QuoteDay,
   QuoteDocument,
   QuoteOption,
   QuoteRefresh,
   QuoteStop,
   QuoteVehicle,
+  RoomLine,
 } from '../modules/quotes/quotes.types';
 
 const timestamps = {
@@ -56,6 +58,7 @@ export const places = pgTable(
       .notNull()
       .references(() => cities.id),
     name: text('name').notNull(),
+    about: text('about'), // one short line for the customer, printed in the quote
     ...timestamps,
   },
   (t) => [unique().on(t.cityId, t.name)],
@@ -116,7 +119,8 @@ export const hotelRates = pgTable(
     hotelId: uuid('hotel_id')
       .notNull()
       .references(() => hotels.id),
-    roomType: text('room_type').notNull(),
+    roomType: text('room_type').notNull(), // "Triple" or "Double, sea view"
+    sleeps: integer('sleeps').notNull().default(2), // people, without an extra bed
     mealPlan: text('meal_plan', { enum: ['EP', 'CP', 'MAP', 'AP'] }).notNull(),
     startDate: date('start_date').notNull(),
     endDate: date('end_date').notNull(),
@@ -132,6 +136,7 @@ export const hotelRates = pgTable(
     ),
     check('hotel_rates_dates_check', sql`${t.endDate} >= ${t.startDate}`),
     check('hotel_rates_b2b_price_check', sql`${t.b2bPrice} > 0`),
+    check('hotel_rates_sleeps_check', sql`${t.sleeps} BETWEEN 1 AND 12`),
     check('hotel_rates_extra_bed_price_check', sql`${t.extraBedPrice} >= 0`),
   ],
 );
@@ -172,7 +177,7 @@ export const settings = pgTable(
     })
       .notNull()
       .default(5),
-    // The biggest discount a sales user may give, as a percent of the price before GST
+    // The biggest discount a sales user may give, as a percent of the price before rounding up
     maxDiscountPercent: numeric('max_discount_percent', {
       precision: 5,
       scale: 2,
@@ -199,6 +204,11 @@ export const settings = pgTable(
     upiId: text('upi_id').notNull().default(''),
     // How much of the price a customer pays to confirm. 0 leaves it out of the quote.
     advancePercent: integer('advance_percent').notNull().default(20),
+    // Printed on the booking confirmation and on the hotel voucher, one point on each line
+    bookingNotes: text('booking_notes').notNull().default(''),
+    voucherNotes: text('voucher_notes').notNull().default(''),
+    // The office wrote these numbers by hand before, so the CRM goes on from there
+    nextBookingNumber: integer('next_booking_number').notNull().default(33),
     ...timestamps,
   },
   (t) => [
@@ -292,6 +302,8 @@ export const enquiries = pgTable(
       .notNull()
       .references(() => customers.id),
     assignedTo: uuid('assigned_to').references(() => users.id),
+    assignedAt: timestamp('assigned_at', { withTimezone: true }), // when an admin gave it to this person
+    openedAt: timestamp('opened_at', { withTimezone: true }), // when this person first opened it
     status: text('status', { enum: enquiryStatuses }).notNull().default('new'),
     source: text('source', { enum: enquirySources }).notNull(),
     fromCity: text('from_city'),
@@ -366,10 +378,10 @@ export const quotes = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::integer[]`),
-    rooms: integer('rooms').notNull(),
-    extraBeds: integer('extra_beds').notNull().default(0),
-    arrival: text('arrival'),
+    arrival: text('arrival'), // where we pick them up
+    arrivalTime: text('arrival_time'), // "14:00"
     departure: text('departure'),
+    departureTime: text('departure_time'),
 
     stops: jsonb('stops').$type<QuoteStop[]>().notNull(),
     refresh: jsonb('refresh').$type<QuoteRefresh>(),
@@ -401,11 +413,110 @@ export const quotes = pgTable(
     ),
     check('quotes_nights_check', sql`${t.nights} > 0`),
     check('quotes_adults_check', sql`${t.adults} > 0`),
-    check('quotes_rooms_check', sql`${t.rooms} > 0`),
-    check('quotes_extra_beds_check', sql`${t.extraBeds} >= 0`),
     check(
       'quotes_accepted_option_check',
       sql`(${t.status} = 'accepted') = (${t.acceptedOption} IS NOT NULL)`,
+    ),
+  ],
+);
+
+// A whole trip that worked well: the cities and the plan of every day. A new quote can start from it.
+export const packages = pgTable('packages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  title: text('title').notNull().unique(),
+  plan: jsonb('plan').$type<PackagePlan>().notNull(),
+  ...timestamps,
+});
+
+export const paymentMethods = ['upi', 'bank', 'cash', 'card'] as const;
+
+// A trip the customer said yes to. It belongs to the quote number and not to one version:
+// when the trip changes later, the booking keeps its own number and its payments.
+export const bookings = pgTable('bookings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  number: integer('number').notNull().unique(), // printed as HP/26/033
+  bookedOn: date('booked_on').notNull(),
+  quoteNumber: integer('quote_number').notNull().unique(),
+  // The version that was accepted. Its status says if the booking still stands.
+  quoteId: uuid('quote_id')
+    .notNull()
+    .unique()
+    .references(() => quotes.id),
+  optionIndex: integer('option_index').notNull(), // which hotels they chose. 0 is the first option.
+  guestName: text('guest_name').notNull(),
+  confirmationSentAt: timestamp('confirmation_sent_at', { withTimezone: true }),
+  ...timestamps,
+});
+
+// One row for each hotel of the trip, and one voucher for each row.
+// It starts as a copy of the quote, but the hotel may still change when the quoted one is full.
+export const bookingStays = pgTable(
+  'booking_stays',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    bookingId: uuid('booking_id')
+      .notNull()
+      .references(() => bookings.id),
+    position: integer('position').notNull(),
+    cityId: uuid('city_id').notNull(),
+    city: text('city').notNull(),
+    hotelId: uuid('hotel_id').notNull(),
+    hotel: text('hotel').notNull(),
+    address: text('address'),
+    phone: text('phone'),
+    checkIn: date('check_in').notNull(),
+    checkOut: date('check_out').notNull(), // the same day for a room to freshen up
+    roomLines: jsonb('room_lines').$type<RoomLine[]>().notNull(), // one for each room type in this hotel
+    hotelReference: text('hotel_reference'), // the booking number the hotel gave us
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }), // the hotel said yes
+    voucherSentAt: timestamp('voucher_sent_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    index('booking_stays_booking_id_idx').on(t.bookingId),
+    check('booking_stays_dates_check', sql`${t.checkOut} >= ${t.checkIn}`),
+  ],
+);
+
+// Who drives. A big group can have two cars, and then two drivers.
+export const bookingDrivers = pgTable(
+  'booking_drivers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    bookingId: uuid('booking_id')
+      .notNull()
+      .references(() => bookings.id),
+    name: text('name').notNull(),
+    phone: text('phone').notNull(),
+    vehicle: text('vehicle').notNull(), // "20 seater Tempo Traveller, OD 02 AB 1234"
+    sentAt: timestamp('sent_at', { withTimezone: true }), // empty again when the trip changes after it
+    ...timestamps,
+  },
+  (t) => [index('booking_drivers_booking_id_idx').on(t.bookingId)],
+);
+
+export const bookingPayments = pgTable(
+  'booking_payments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    bookingId: uuid('booking_id')
+      .notNull()
+      .references(() => bookings.id),
+    amount: integer('amount').notNull(), // whole rupees
+    method: text('method', { enum: paymentMethods }).notNull(),
+    paidOn: date('paid_on').notNull(),
+    reference: text('reference'), // UTR or receipt number
+    receivedBy: uuid('received_by')
+      .notNull()
+      .references(() => users.id),
+    ...timestamps,
+  },
+  (t) => [
+    index('booking_payments_booking_id_idx').on(t.bookingId),
+    check('booking_payments_amount_check', sql`${t.amount} > 0`),
+    check(
+      'booking_payments_method_check',
+      sql`${t.method} IN ('upi', 'bank', 'cash', 'card')`,
     ),
   ],
 );

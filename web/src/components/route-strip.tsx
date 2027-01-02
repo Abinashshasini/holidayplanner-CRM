@@ -1,11 +1,12 @@
-import { addDays, formatDate, plural } from "@/lib/format";
+import { addDays, formatDate, joinStops, plural } from "@/lib/format";
 
-type Stop = { city: string; nights: number };
+type Stop = { cityId: string | null; city: string; nights: number };
 
 const shortDate = (date: string) => formatDate(date).replace(/ \d{4}$/, "");
 
 // The trip as a line: each part is as wide as its number of nights
-export function RouteStrip({ stops, startDate }: { stops: Stop[]; startDate: string }) {
+export function RouteStrip({ stops: saved, startDate }: { stops: Stop[]; startDate: string }) {
+  const stops = joinStops(saved);
   // Each stop starts after the nights of all the stops before it
   const startOf = (index: number) => stops.slice(0, index).reduce((sum, stop) => sum + stop.nights, 0);
   const nights = startOf(stops.length);

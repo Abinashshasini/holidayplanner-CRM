@@ -3,10 +3,10 @@ import Link from "next/link";
 import type { Dashboard } from "@/lib/types";
 
 const steps: { key: keyof Dashboard["setup"]; title: string; href: string }[] = [
-  { key: "hotelRates", title: "Hotels and rates", href: "/hotels" },
+  { key: "hotelRates", title: "Hotels and room prices", href: "/hotels" },
   { key: "vehicles", title: "Vehicles", href: "/vehicles" },
   { key: "dayTemplates", title: "Ready-made days", href: "/day-templates" },
-  { key: "paymentDetails", title: "Payment details", href: "/settings" },
+  { key: "paymentDetails", title: "Payment details", href: "/settings#payment" },
 ];
 
 // Shown to an admin until everything a quote needs is filled in

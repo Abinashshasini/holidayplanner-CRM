@@ -1,6 +1,6 @@
 "use client";
 
-import { Car } from "lucide-react";
+import { Car, TriangleAlert } from "lucide-react";
 import { SelectField } from "@/components/form";
 import { Panel } from "@/components/panel";
 import type { SectionProps } from "./quote-builder";
@@ -10,6 +10,10 @@ export function CarSection({ draft, update, data }: SectionProps) {
   const { vehicle, days } = draft;
   const setVehicle = (change: Partial<NonNullable<typeof vehicle>>) =>
     update((old) => ({ ...old, vehicle: old.vehicle && { ...old.vehicle, ...change } }));
+
+  // Only a warning: a baby on the lap needs no seat
+  const people = draft.adults + draft.childrenAges.length;
+  const seats = (data.vehicles.find((item) => item.id === vehicle?.vehicleId)?.seats ?? 0) * (vehicle?.count ?? 0);
 
   return (
     <div id="car" className="scroll-mt-28">
@@ -31,6 +35,12 @@ export function CarSection({ draft, update, data }: SectionProps) {
           </label>
         }
       >
+        {seats > 0 && seats < people && (
+          <p className="mb-4 flex items-center gap-2 rounded-box bg-danger-soft px-3 py-2 text-sm font-medium text-danger">
+            <TriangleAlert aria-hidden className="size-4 shrink-0" />
+            {seats} seats for {people} people. Choose a bigger car, or add one.
+          </p>
+        )}
         {vehicle ? (
           <div className="flex flex-wrap items-end gap-3">
             <div className="min-w-56 flex-1">

@@ -6,6 +6,7 @@ import { api, goToLogin } from "@/lib/api";
 import { useMenu } from "@/lib/use-menu";
 import { Avatar } from "./avatar";
 import { ButtonLink } from "./button";
+import { useInbox } from "./inbox";
 import { SearchBox } from "./search-box";
 import { Sidebar } from "./sidebar";
 import { useUser } from "./user-context";
@@ -55,6 +56,7 @@ function UserMenu() {
 // The bar on top, and the menu on the left
 export function TopBar() {
   const { ref, isOpen, setIsOpen } = useMenu(); // the phone menu
+  const inbox = useInbox();
 
   return (
     <>
@@ -64,9 +66,13 @@ export function TopBar() {
             type="button"
             aria-label="Open the menu"
             onClick={() => setIsOpen(true)}
-            className="-ml-1 grid size-11 place-items-center rounded-full hover:bg-band lg:hidden"
+            className="relative -ml-1 grid size-11 place-items-center rounded-full hover:bg-band lg:hidden"
           >
             <Menu className="size-6" />
+            {/* The number is inside the closed menu, so this dot says that there is one */}
+            {inbox.waiting + inbox.newForMe > 0 && (
+              <span aria-hidden className="absolute top-1.5 right-1.5 size-3 rounded-full border-2 border-white bg-primary" />
+            )}
           </button>
           <span className="mr-auto text-lg font-semibold md:hidden">Holiday Planner</span>
           <SearchBox className="mr-auto hidden w-full max-w-md md:block" />
@@ -76,9 +82,9 @@ export function TopBar() {
           </ButtonLink>
           <UserMenu />
         </div>
-        {/* On a phone there is no room beside the buttons, so the search gets its own line */}
-        <SearchBox className="pb-3 md:hidden" />
       </header>
+      {/* On a phone there is no room beside the buttons, so the search gets its own line. It scrolls away with the page. */}
+      <SearchBox className="z-10 mx-3 mt-3 -mb-3 sm:mx-6 md:hidden" />
       <div ref={ref}>
         <Sidebar isOpen={isOpen} onClose={() => setIsOpen(false)} />
       </div>

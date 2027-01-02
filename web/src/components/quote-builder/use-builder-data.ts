@@ -1,6 +1,6 @@
 "use client";
 
-import type { City, DayTemplate, Hotel, Place, Vehicle } from "@/lib/types";
+import type { City, DayTemplate, Hotel, Place, TripPackage, Vehicle } from "@/lib/types";
 import { useApi, type ApiState } from "@/lib/use-api";
 import type { BuilderData, QuoteDefaults } from "./quote-builder";
 
@@ -11,10 +11,11 @@ export function useBuilderData(): ApiState<BuilderData> {
   const templates = useApi<DayTemplate[]>("/day-templates");
   const hotels = useApi<Hotel[]>("/hotels?isActive=true");
   const vehicles = useApi<Vehicle[]>("/vehicles");
+  const packages = useApi<TripPackage[]>("/packages");
   const defaults = useApi<QuoteDefaults>("/quotes/defaults");
 
-  const all = [cities, places, templates, hotels, vehicles, defaults];
-  const isReady = cities.data && places.data && templates.data && hotels.data && vehicles.data && defaults.data;
+  const all = [cities, places, templates, hotels, vehicles, packages, defaults];
+  const isReady = cities.data && places.data && templates.data && hotels.data && vehicles.data && packages.data && defaults.data;
   return {
     data: isReady
       ? {
@@ -23,6 +24,7 @@ export function useBuilderData(): ApiState<BuilderData> {
           templates: templates.data!,
           hotels: hotels.data!,
           vehicles: vehicles.data!.filter((vehicle) => vehicle.isActive),
+          packages: packages.data!,
           defaults: defaults.data!,
         }
       : undefined,

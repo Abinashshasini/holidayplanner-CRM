@@ -1,6 +1,6 @@
 "use client";
 
-import { Form, TextField } from "@/components/form";
+import { Form, PasswordField } from "@/components/form";
 import { PageHeader } from "@/components/list";
 import { api, goToLogin } from "@/lib/api";
 
@@ -16,17 +16,10 @@ export default function AccountPage() {
   return (
     <>
       <PageHeader title="Change password" description="You will be logged out on every device and log in again with the new password." />
-      <div className="max-w-md rounded-box border border-line bg-white p-5">
+      <div className="max-w-lg rounded-box bg-white p-5 shadow-card">
         <Form onSubmit={changePassword} submitLabel="Change password">
-          <TextField label="Current password" name="currentPassword" type="password" autoComplete="current-password" required />
-          <TextField
-            label="New password"
-            name="newPassword"
-            type="password"
-            autoComplete="new-password"
-            hint="At least 10 characters"
-            required
-          />
+          <PasswordField label="Current password" name="currentPassword" autoComplete="current-password" required />
+          <PasswordField label="New password" name="newPassword" autoComplete="new-password" hint="At least 10 characters" required />
         </Form>
       </div>
     </>

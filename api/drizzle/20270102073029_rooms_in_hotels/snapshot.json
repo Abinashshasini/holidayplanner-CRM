@@ -1,0 +1,216 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "9841a06e-7832-4dd3-a1cb-4c8705b6c1b7",
+  "prevIds": [
+    "3c9cb18f-2bf1-4d66-9d65-dbacfc336e0e"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "quotes"
+      ],
+      "writes": [
+        "s|ck|public.quotes.quotes_rooms_check",
+        "n|ck|public.quotes.quotes_rooms_check",
+        "e|ck|public.quotes.quotes_rooms_check",
+        "n|con|public.quotes.quotes_rooms_check"
+      ],
+      "reads": [
+        "n|tbl|public.quotes",
+        "n|sch|public",
+        "e|col|public.quotes.rooms"
+      ]
+    },
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "quotes"
+      ],
+      "writes": [
+        "s|ck|public.quotes.quotes_extra_beds_check",
+        "n|ck|public.quotes.quotes_extra_beds_check",
+        "e|ck|public.quotes.quotes_extra_beds_check",
+        "n|con|public.quotes.quotes_extra_beds_check"
+      ],
+      "reads": [
+        "n|tbl|public.quotes",
+        "n|sch|public",
+        "e|col|public.quotes.extra_beds"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "quotes",
+        "rooms"
+      ],
+      "writes": [
+        "s|col|public.quotes.rooms",
+        "n|col|public.quotes.rooms",
+        "e|col|public.quotes.rooms"
+      ],
+      "reads": [
+        "n|tbl|public.quotes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "quotes",
+        "extra_beds"
+      ],
+      "writes": [
+        "s|col|public.quotes.extra_beds",
+        "n|col|public.quotes.extra_beds",
+        "e|col|public.quotes.extra_beds"
+      ],
+      "reads": [
+        "n|tbl|public.quotes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "booking_stays",
+        "room_type"
+      ],
+      "writes": [
+        "s|col|public.booking_stays.room_type",
+        "n|col|public.booking_stays.room_type",
+        "e|col|public.booking_stays.room_type"
+      ],
+      "reads": [
+        "n|tbl|public.booking_stays",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "booking_stays",
+        "meal_plan"
+      ],
+      "writes": [
+        "s|col|public.booking_stays.meal_plan",
+        "n|col|public.booking_stays.meal_plan",
+        "e|col|public.booking_stays.meal_plan"
+      ],
+      "reads": [
+        "n|tbl|public.booking_stays",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "booking_stays",
+        "rooms"
+      ],
+      "writes": [
+        "s|col|public.booking_stays.rooms",
+        "n|col|public.booking_stays.rooms",
+        "e|col|public.booking_stays.rooms"
+      ],
+      "reads": [
+        "n|tbl|public.booking_stays",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "booking_stays",
+        "extra_beds"
+      ],
+      "writes": [
+        "s|col|public.booking_stays.extra_beds",
+        "n|col|public.booking_stays.extra_beds",
+        "e|col|public.booking_stays.extra_beds"
+      ],
+      "reads": [
+        "n|tbl|public.booking_stays",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "booking_stays",
+        "room_lines"
+      ],
+      "writes": [
+        "s|colprop|public.booking_stays.room_lines.default"
+      ],
+      "reads": [
+        "n|tbl|public.booking_stays",
+        "n|sch|public",
+        "n|col|public.booking_stays.room_lines"
+      ],
+      "sqlHash": "3e5332c0cd9e9587"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quotes\",\"rooms\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quotes\",\"extra_beds\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"booking_stays\",\"room_type\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"booking_stays\",\"meal_plan\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"booking_stays\",\"rooms\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"booking_stays\",\"extra_beds\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"quotes\",\"quotes_rooms_check\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"quotes\",\"quotes_extra_beds_check\"]"
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"booking_stays\",\"room_lines\"]",
+      "set": {
+        "default": null
+      }
+    }
+  ]
+}

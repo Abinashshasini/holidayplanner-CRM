@@ -1,5 +1,6 @@
 "use client";
 
+import { Eye, EyeOff } from "lucide-react";
 import { createContext, useContext, useId, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { Button } from "./button";
@@ -7,14 +8,24 @@ import { Button } from "./button";
 // Lets each field find its own error, without passing it down by hand
 const FieldErrors = createContext<Record<string, string>>({});
 
+// Where the Save button is. In a long form it stays in view while you scroll.
+const footers = {
+  plain: "flex justify-end gap-2 pt-1",
+  wide: "pt-1 *:w-full",
+  dialog:
+    "sticky -bottom-5 z-2 -mx-5 -mb-5 mt-6 flex justify-end gap-2 border-t border-line bg-white px-5 py-4 sm:-bottom-7 sm:-mx-7 sm:-mb-7 sm:px-7 max-sm:*:flex-1",
+  page: "sticky bottom-3 z-2 flex justify-end gap-2 rounded-box bg-white p-3 shadow-menu",
+};
+
 type FormProps = {
   onSubmit: (data: FormData) => Promise<unknown>;
   submitLabel: string;
   onCancel?: () => void;
+  footer?: keyof typeof footers;
   children: React.ReactNode;
 };
 
-export function Form({ onSubmit, submitLabel, onCancel, children }: FormProps) {
+export function Form({ onSubmit, submitLabel, onCancel, footer = "plain", children }: FormProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<{ message: string; fields: Record<string, string> }>();
 
@@ -41,7 +52,7 @@ export function Form({ onSubmit, submitLabel, onCancel, children }: FormProps) {
             {error.message}
           </p>
         )}
-        <div className="flex justify-end gap-2 pt-1">
+        <div className={footers[footer]}>
           {onCancel && <Button onClick={onCancel}>Cancel</Button>}
           <Button type="submit" variant="primary" disabled={saving}>
             {saving ? "Please wait…" : submitLabel}
@@ -92,6 +103,31 @@ export function TextField({ label, hint, name, ...props }: FieldProps & React.Co
   return (
     <FieldFrame label={label} field={field}>
       <input className={inputStyle} {...props} {...field.input} />
+    </FieldFrame>
+  );
+}
+
+type PasswordProps = Omit<FieldProps & React.ComponentProps<"input">, "type">;
+
+// With a button to read what you typed, because ten dots do not show a typing mistake
+export function PasswordField({ label, hint, name, ...props }: PasswordProps) {
+  const field = useField(name, hint);
+  const [isShown, setIsShown] = useState(false);
+  const Icon = isShown ? EyeOff : Eye;
+  return (
+    <FieldFrame label={label} field={field}>
+      <span className="relative block">
+        <input className={`${inputStyle} pr-14`} {...props} {...field.input} type={isShown ? "text" : "password"} />
+        <button
+          type="button"
+          aria-label={isShown ? "Hide the password" : "Show the password"}
+          title={isShown ? "Hide" : "Show"}
+          onClick={() => setIsShown(!isShown)}
+          className="absolute inset-y-1 right-1 grid w-11 place-items-center rounded-box text-muted hover:bg-band hover:text-ink"
+        >
+          <Icon aria-hidden className="size-5" strokeWidth={1.75} />
+        </button>
+      </span>
     </FieldFrame>
   );
 }

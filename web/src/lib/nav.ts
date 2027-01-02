@@ -1,4 +1,19 @@
-import { Car, CalendarDays, CircleHelp, FileText, Home, Hotel, Inbox, MapPin, Settings, UserCog, Users, type LucideIcon } from "lucide-react";
+import {
+  TicketCheck,
+  Car,
+  CalendarDays,
+  CircleHelp,
+  FileText,
+  Home,
+  Hotel,
+  Inbox,
+  MapPin,
+  Route,
+  Settings,
+  UserCog,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 
 export type NavLink = { href: string; label: string; icon: LucideIcon };
 
@@ -7,6 +22,7 @@ export const mainLinks: NavLink[] = [
   { href: "/home", label: "Home", icon: Home },
   { href: "/enquiries", label: "Enquiries", icon: Inbox },
   { href: "/quotes", label: "Quotes", icon: FileText },
+  { href: "/bookings", label: "Bookings", icon: TicketCheck },
   { href: "/customers", label: "Customers", icon: Users },
 ];
 
@@ -14,6 +30,7 @@ export const mainLinks: NavLink[] = [
 export const setupLinks: NavLink[] = [
   { href: "/hotels", label: "Hotels", icon: Hotel },
   { href: "/vehicles", label: "Vehicles", icon: Car },
+  { href: "/packages", label: "Packages", icon: Route },
   { href: "/day-templates", label: "Ready-made days", icon: CalendarDays },
   { href: "/places", label: "Cities and places", icon: MapPin },
   { href: "/users", label: "Users", icon: UserCog },

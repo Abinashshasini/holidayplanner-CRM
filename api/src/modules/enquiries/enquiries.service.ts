@@ -1,10 +1,13 @@
-import { and, asc, desc, eq, getColumns, lte, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, getColumns, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
 import { db } from "../../db";
 import { customers, enquiries, users } from "../../db/schema";
 import { AppError, NotFoundError } from "../../shared/errors";
 import { toOffset } from "../../shared/pagination";
 import type { SessionUser } from "../auth/auth.service";
+import { customerFilter } from "../customers/customers.service";
+import { isNewFor, isWaitingForPerson, visibleEnquiries } from "./enquiries.access";
 import type {
+  AssignEnquiriesInput,
   CreateEnquiryInput,
   ListEnquiriesQuery,
   UpdateEnquiryInput,
@@ -18,6 +21,7 @@ function selectEnquiries() {
       customerName: customers.name,
       customerPhone: customers.phone,
       assignedToName: users.name,
+      assignedToIsActive: users.isActive, // null when nobody has it
     })
     .from(enquiries)
     .innerJoin(customers, eq(customers.id, enquiries.customerId))
@@ -25,12 +29,23 @@ function selectEnquiries() {
     .leftJoin(users, eq(users.id, enquiries.assignedTo));
 }
 
-function listFilter(query: ListEnquiriesQuery) {
+function listFilter(query: ListEnquiriesQuery, user: SessionUser) {
   // and() skips the undefined ones, so only the filters that were sent are used
   return and(
+    visibleEnquiries(user),
     query.status ? eq(enquiries.status, query.status) : undefined,
     query.source ? eq(enquiries.source, query.source) : undefined,
-    query.assignedTo ? eq(enquiries.assignedTo, query.assignedTo) : undefined,
+    query.assignedTo === "nobody" ? isWaitingForPerson() : undefined,
+    query.assignedTo && query.assignedTo !== "nobody"
+      ? eq(enquiries.assignedTo, query.assignedTo)
+      : undefined,
+    // A subquery and not a join, because the total is counted without the customers table
+    query.search
+      ? inArray(
+          enquiries.customerId,
+          db.select({ id: customers.id }).from(customers).where(customerFilter(query.search)),
+        )
+      : undefined,
     query.followUp === "due"
       ? and(
           lte(enquiries.nextFollowUpAt, new Date()),
@@ -40,13 +55,15 @@ function listFilter(query: ListEnquiriesQuery) {
   );
 }
 
-export async function listEnquiries(query: ListEnquiriesQuery) {
-  const filter = listFilter(query);
+export async function listEnquiries(query: ListEnquiriesQuery, user: SessionUser) {
+  const filter = listFilter(query, user);
   // The person who has waited longest comes first. Otherwise, newest first.
   const order =
     query.followUp === "due"
       ? [asc(enquiries.nextFollowUpAt), asc(enquiries.id)]
-      : [desc(enquiries.createdAt), desc(enquiries.id)];
+      : query.assignedTo === "nobody"
+        ? [asc(enquiries.createdAt), asc(enquiries.id)]
+        : [desc(enquiries.createdAt), desc(enquiries.id)];
 
   const items = await selectEnquiries()
     .where(filter)
@@ -57,10 +74,70 @@ export async function listEnquiries(query: ListEnquiriesQuery) {
   return { items, page: query.page, limit: query.limit, total };
 }
 
-export async function getEnquiry(id: string) {
-  const [enquiry] = await selectEnquiries().where(eq(enquiries.id, id));
+// For sales, a lead that waits for a person looks the same as one that does not exist
+export async function getEnquiry(id: string, user: SessionUser) {
+  const [enquiry] = await selectEnquiries().where(and(eq(enquiries.id, id), visibleEnquiries(user)));
   if (!enquiry) throw new NotFoundError("Enquiry");
   return enquiry;
+}
+
+// ---- Giving leads to people
+
+export async function getInbox(user: SessionUser) {
+  const waiting = user.role === "admin" ? await db.$count(enquiries, isWaitingForPerson()) : 0;
+  const newForMe = await db.$count(enquiries, isNewFor(user.id));
+  return { waiting, newForMe };
+}
+
+// Everyone who can get a lead, and how much work they have now
+export async function listPeople() {
+  const isOpen = notInArray(enquiries.status, ["won", "lost"]);
+  return db
+    .select({
+      id: users.id,
+      name: users.name,
+      role: users.role,
+      openLeads: sql<number>`count(${enquiries.id}) FILTER (WHERE ${isOpen})::int`,
+    })
+    .from(users)
+    .leftJoin(enquiries, eq(enquiries.assignedTo, users.id))
+    .where(eq(users.isActive, true))
+    .groupBy(users.id)
+    .orderBy(asc(users.name), asc(users.id));
+}
+
+// The three columns always change together. Your own lead is not new for you.
+function assignment(assignedTo: string | null, user: SessionUser) {
+  const now = new Date();
+  return {
+    assignedTo,
+    assignedAt: assignedTo ? now : null,
+    openedAt: assignedTo === user.id ? now : null,
+  };
+}
+
+export async function assignEnquiries(input: AssignEnquiriesInput, user: SessionUser) {
+  if (input.assignedTo) await ensureActiveUser(input.assignedTo);
+  const changed = await db
+    .update(enquiries)
+    .set(assignment(input.assignedTo?.toLowerCase() ?? null, user))
+    .where(
+      and(
+        inArray(enquiries.id, input.ids),
+        // Skips the ones this person already has, so they do not turn "new" again
+        sql`${enquiries.assignedTo} IS DISTINCT FROM ${input.assignedTo}::uuid`,
+      ),
+    )
+    .returning({ id: enquiries.id });
+  return { count: changed.length };
+}
+
+// Only the person who got the lead can do this. For others, nothing happens.
+export async function markOpened(id: string, user: SessionUser) {
+  await db
+    .update(enquiries)
+    .set({ openedAt: new Date() })
+    .where(and(eq(enquiries.id, id), eq(enquiries.assignedTo, user.id), isNull(enquiries.openedAt)));
 }
 
 async function ensureActiveUser(userId: string) {
@@ -96,12 +173,12 @@ export async function createEnquiry(input: CreateEnquiryInput, user: SessionUser
 
     const [created] = await tx
       .insert(enquiries)
-      .values({ ...details, assignedTo, customerId: saved.id })
+      .values({ ...details, ...assignment(assignedTo, user), customerId: saved.id })
       .returning({ id: enquiries.id });
     return created.id;
   });
 
-  return getEnquiry(id);
+  return getEnquiry(id, user);
 }
 
 export async function updateEnquiry(id: string, input: UpdateEnquiryInput, user: SessionUser) {
@@ -115,9 +192,9 @@ export async function updateEnquiry(id: string, input: UpdateEnquiryInput, user:
 
   const [updated] = await db
     .update(enquiries)
-    .set(input)
-    .where(eq(enquiries.id, id))
+    .set(input.assignedTo === undefined ? input : { ...input, ...assignment(input.assignedTo, user) })
+    .where(and(eq(enquiries.id, id), visibleEnquiries(user)))
     .returning({ id: enquiries.id });
   if (!updated) throw new NotFoundError("Enquiry");
-  return getEnquiry(updated.id);
+  return getEnquiry(updated.id, user);
 }

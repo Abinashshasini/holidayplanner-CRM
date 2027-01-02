@@ -3,7 +3,7 @@ import type { QuoteDocument } from "@/lib/types";
 import { Icon } from "./icons";
 import { color, s, splitLabel, toLines } from "./style";
 
-function Points({ items, icon }: { items: string[]; icon?: "check" | "cross" }) {
+export function Points({ items, icon }: { items: string[]; icon?: "check" | "cross" }) {
   return items.map((item, i) => (
     <View key={i} style={[s.row, { marginBottom: 4 }]} wrap={false}>
       <View style={{ width: 17, paddingTop: icon ? 2.5 : 5.5 }}>
@@ -18,7 +18,7 @@ function Points({ items, icon }: { items: string[]; icon?: "check" | "cross" }) 
   ));
 }
 
-const Title = ({ children }: { children: string }) => (
+export const Title = ({ children }: { children: string }) => (
   <Text style={[s.h3, { fontSize: 14, marginBottom: 8 }]} minPresenceAhead={40}>
     {children}
   </Text>
@@ -44,7 +44,7 @@ function Included({ inclusions, exclusions }: { inclusions: string[]; exclusions
 }
 
 // "30 days before arrival: 45%" becomes a row of the table. Other lines go under it.
-function Cancellation({ items }: { items: string[] }) {
+export function Cancellation({ items }: { items: string[] }) {
   const rows = items.map(splitLabel).filter((row) => row !== null);
   return (
     <View style={{ marginBottom: 22 }} wrap={false}>

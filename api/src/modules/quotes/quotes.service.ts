@@ -1,10 +1,12 @@
-import { and, desc, eq, getColumns, gte, ilike, inArray, lte, max, or, sql } from "drizzle-orm";
+import { and, desc, eq, getColumns, gte, ilike, inArray, isNull, lte, max, ne, or, sql } from "drizzle-orm";
 import { db } from "../../db";
-import { customers, enquiries, hotelRates, quotes, users } from "../../db/schema";
+import { bookings, customers, enquiries, hotelRates, quotes, users } from "../../db/schema";
 import { AppError, NotFoundError } from "../../shared/errors";
 import { toOffset } from "../../shared/pagination";
 import type { SessionUser } from "../auth/auth.service";
+import { openBooking } from "../bookings/bookings.service";
 import { escapeLike } from "../customers/customers.service";
+import { visibleEnquiries } from "../enquiries/enquiries.access";
 import { getSettings } from "../settings/settings.service";
 import { buildQuote } from "./quotes.builder";
 import { addDays, findBookableRooms, listNights } from "./quotes.pricing";
@@ -61,6 +63,15 @@ export async function listQuotes(query: ListQuotesQuery) {
             .where(eq(enquiries.customerId, query.customerId)),
         )
       : undefined,
+    query.assignedTo
+      ? inArray(
+          quotes.enquiryId,
+          db
+            .select({ id: enquiries.id })
+            .from(enquiries)
+            .where(eq(enquiries.assignedTo, query.assignedTo)),
+        )
+      : undefined,
     searchFilter(query.search),
   );
   const rows = await db
@@ -80,9 +91,11 @@ export async function listQuotes(query: ListQuotesQuery) {
       options: quotes.options,
       createdByName: users.name,
       createdAt: quotes.createdAt,
+      bookingId: bookings.id,
     })
     .from(quotes)
     .innerJoin(users, eq(users.id, quotes.createdBy))
+    .leftJoin(bookings, eq(bookings.quoteId, quotes.id))
     .where(filter)
     .orderBy(desc(quotes.createdAt), desc(quotes.id))
     .limit(query.limit)
@@ -99,10 +112,16 @@ export async function listQuotes(query: ListQuotesQuery) {
 
 export async function getQuote(id: string) {
   const [quote] = await db
-    .select({ ...getColumns(quotes), customerId: enquiries.customerId, createdByName: users.name })
+    .select({
+      ...getColumns(quotes),
+      customerId: enquiries.customerId,
+      createdByName: users.name,
+      bookingId: bookings.id,
+    })
     .from(quotes)
     .innerJoin(enquiries, eq(enquiries.id, quotes.enquiryId))
     .innerJoin(users, eq(users.id, quotes.createdBy))
+    .leftJoin(bookings, eq(bookings.quoteId, quotes.id))
     .where(eq(quotes.id, id));
   if (!quote) throw new NotFoundError("Quote");
 
@@ -121,7 +140,7 @@ export async function createQuote(input: QuoteInput, user: SessionUser) {
     .select({ name: customers.name, phone: customers.phone })
     .from(enquiries)
     .innerJoin(customers, eq(customers.id, enquiries.customerId))
-    .where(eq(enquiries.id, input.enquiryId));
+    .where(and(eq(enquiries.id, input.enquiryId), visibleEnquiries(user)));
   if (!customer) throw new NotFoundError("Enquiry");
 
   const details = await buildQuote(input, user.role !== "admin");
@@ -139,6 +158,11 @@ export async function createQuote(input: QuoteInput, user: SessionUser) {
       salesPhone: user.phone,
     })
     .returning({ id: quotes.id });
+  // An admin who makes a quote for a waiting lead works on it, so the lead is theirs now
+  await db
+    .update(enquiries)
+    .set({ assignedTo: user.id, assignedAt: new Date(), openedAt: new Date() })
+    .where(and(eq(enquiries.id, input.enquiryId), isNull(enquiries.assignedTo)));
   return getQuote(created.id);
 }
 
@@ -216,13 +240,17 @@ export async function changeStatus(id: string, input: QuoteStatusInput) {
     if (!quote.options[input.acceptedOption!]) {
       throw new AppError(400, "WRONG_OPTION", "This quote does not have that option");
     }
-    if (quote.versions.some((version) => version.status === "accepted")) {
-      throw new AppError(409, "ALREADY_ACCEPTED", "Another version of this quote is already accepted");
-    }
   }
 
-  // The quote and its enquiry change together, or not at all
+  // The quote, its enquiry and its booking change together, or not at all
   await db.transaction(async (tx) => {
+    if (input.status === "accepted") {
+      // The customer changed the trip after booking it. Only one version can be the booked one.
+      await tx
+        .update(quotes)
+        .set({ status: "rejected", acceptedOption: null, decidedAt: new Date() })
+        .where(and(eq(quotes.number, quote.number), ne(quotes.id, id), eq(quotes.status, "accepted")));
+    }
     const [updated] = await tx
       .update(quotes)
       .set({
@@ -244,6 +272,7 @@ export async function changeStatus(id: string, input: QuoteStatusInput) {
     }
     if (input.status === "accepted") {
       await tx.update(enquiries).set({ status: "won" }).where(eq(enquiries.id, quote.enquiryId));
+      await openBooking(tx, id);
     }
     if (quote.status === "accepted" && input.status === "rejected") {
       // Cancelled, so it is not won any more, unless another quote for it is still accepted

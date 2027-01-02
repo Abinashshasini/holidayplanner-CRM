@@ -2,17 +2,20 @@
 
 import { ArrowDown, History } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/button";
 import { useToast } from "@/components/toast";
 import { useUser } from "@/components/user-context";
 import { api } from "@/lib/api";
-import { formatRupees } from "@/lib/format";
+import { formatPhone, formatRupees } from "@/lib/format";
+import { fitFrames, isEmptyDay } from "@/lib/day-plan";
 import { findTodos, suggestTitle, toQuoteInput, type QuoteDraft, type Todo } from "@/lib/quote-draft";
-import type { City, DayTemplate, Hotel, Place, Quote, Vehicle } from "@/lib/types";
+import { missingBeds } from "@/lib/rooms";
+import type { City, DayTemplate, Hotel, Place, Quote, TripPackage, Vehicle } from "@/lib/types";
 import { CarSection } from "./car-section";
 import { DaysSection } from "./days-section";
 import { HotelsSection } from "./hotels-section";
+import { PackagePicker } from "./package-picker";
 import { PriceSection } from "./price-section";
 import { TripSection } from "./trip-section";
 import { useKeptDraft } from "./use-kept-draft";
@@ -26,6 +29,7 @@ export type BuilderData = {
   templates: DayTemplate[];
   hotels: Hotel[];
   vehicles: Vehicle[];
+  packages: TripPackage[];
   defaults: QuoteDefaults;
 };
 
@@ -63,7 +67,8 @@ export function QuoteBuilder({ initial, data, customerName, customerPhone, quote
   const update: Update = (change, message) => {
     setError(undefined);
     setDraft((old) => {
-      const next = change(old);
+      // Another city or hotel also changes the steps that follow from it, such as "Check in at your hotel in Puri"
+      const next = fitFrames(old, change(old), data.cities);
       // The name follows the cities, until someone writes their own name
       const isOwnName = old.title !== "" && old.title !== suggestTitle(old, data.cities);
       const isTypingName = next.title !== old.title;
@@ -71,8 +76,8 @@ export function QuoteBuilder({ initial, data, customerName, customerPhone, quote
     });
     if (!message) return;
     // Undo brings back the plan, and leaves alone what was typed elsewhere in the meantime
-    const { stops, days, vehicle, options } = draft;
-    toast(message, () => setDraft((old) => ({ ...old, stops, days, vehicle, options })));
+    const { stops, days, vehicle, options, refresh, hotelFirst, arrival, departure } = draft;
+    toast(message, () => setDraft((old) => ({ ...old, stops, days, vehicle, options, refresh, hotelFirst, arrival, departure })));
   };
 
   const todos = findTodos(draft);
@@ -83,7 +88,7 @@ export function QuoteBuilder({ initial, data, customerName, customerPhone, quote
     title: "Preview",
     message: "",
     validUntil: draft.startDate,
-    days: draft.days.map(() => ({ title: "Day", description: "", places: [] })),
+    days: draft.days.map(() => ({ title: "Day", description: "", steps: [] })),
   };
   const preview = usePreview(waitsFor || (draft.refresh && !draft.refresh.cityId) ? undefined : JSON.stringify(toQuoteInput(forPrice)));
 
@@ -91,11 +96,24 @@ export function QuoteBuilder({ initial, data, customerName, customerPhone, quote
     const item = preview.data?.[i];
     return item && item.error === undefined ? { name: option.name, option, item } : undefined;
   });
+  const isBadlyRounded = prices.some((price) => {
+    const calculated = price?.item.option.price.calculated ?? 0;
+    const roundTo = price?.option.roundTo ?? null;
+    return roundTo !== null && (roundTo < calculated || roundTo > calculated * 2);
+  });
   if (preview.data?.some((item) => item.error !== undefined)) todos.push({ id: "price", text: "Look at the price" });
+  else if (isBadlyRounded) todos.push({ id: "price", text: "Look at the rounded price" });
   else if (!isAdmin && prices.some((price) => price && price.option.discount > price.item.maxDiscount)) {
     todos.push({ id: "price", text: "Give a smaller discount" });
   }
   const next = todos[0];
+  // Only a warning: a family may really want to share
+  const noBed = Math.max(0, ...draft.options.flatMap((option) => option.stays.map((lines) => missingBeds(lines, draft))));
+
+  // "Change the price" on the quote opens this page at the price
+  useEffect(() => {
+    if (window.location.hash === "#price") document.getElementById("price")?.scrollIntoView();
+  }, []);
 
   async function save() {
     setSaving(true);
@@ -126,7 +144,8 @@ export function QuoteBuilder({ initial, data, customerName, customerPhone, quote
           </Button>
         </p>
       )}
-      <TripSection {...section} customer={`${customerName}, ${customerPhone}`} />
+      <TripSection {...section} customer={`${customerName}, ${formatPhone(customerPhone)}`} />
+      {data.packages.length > 0 && draft.days.every(isEmptyDay) && <PackagePicker {...section} />}
       <DaysSection {...section} />
       <HotelsSection {...section} />
       <CarSection {...section} />
@@ -155,6 +174,9 @@ export function QuoteBuilder({ initial, data, customerName, customerPhone, quote
               </p>
               <p className="text-sm text-muted">
                 {todos.length === 0 ? "Everything is filled in" : `${todos.length} ${todos.length === 1 ? "thing" : "things"} left`}
+                {noBed > 0 && (
+                  <span className="font-medium text-danger">. {noBed === 1 ? "1 person has" : `${noBed} people have`} no bed</span>
+                )}
               </p>
             </>
           )}

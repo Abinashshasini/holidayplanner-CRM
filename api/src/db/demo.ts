@@ -1,12 +1,17 @@
 import { eq, inArray, like, notInArray, sql } from "drizzle-orm";
 import { env } from "../config/env";
 import type { SessionUser } from "../modules/auth/auth.service";
+import { addPayment } from "../modules/bookings/bookings.service";
 import { listDayTemplates } from "../modules/day-templates/day-templates.service";
 import { addDays } from "../modules/quotes/quotes.pricing";
 import { changeStatus, createQuote } from "../modules/quotes/quotes.service";
 import { quoteInputSchema } from "../modules/quotes/quotes.validation";
 import { db } from "./index";
 import {
+  bookingDrivers,
+  bookingPayments,
+  bookings,
+  bookingStays,
   cities,
   customers,
   enquiries,
@@ -148,16 +153,17 @@ async function addQuote(lead: DemoLead, enquiryId: string, user: SessionUser, se
           { cityId: bhubaneswar, nights: lead.nights - puriNights },
         ];
 
+  const children = lead.children ?? [];
+  const beds = { rooms: Math.ceil(lead.adults / 2), extraBeds: children.filter((age) => age >= 12).length };
   const options = [];
   for (const stars of [3, 4]) {
     const rooms = await Promise.all(stops.map((stop) => findRoom(stop.cityId, stars, startDate, endDate)));
     if (rooms.every((room) => room !== undefined)) {
-      options.push({ name: `${stars} star`, stays: rooms.map((room) => ({ ...room, mealPlan: "CP" })), discount: 0 });
+      options.push({ name: `${stars} star`, stays: rooms.map((room) => [{ ...room, ...beds, mealPlan: "CP" }]), discount: 0 });
     }
   }
   if (options.length === 0) return false; // no rates for these dates
 
-  const children = lead.children ?? [];
   const people = lead.adults + children.length;
   const quote = await createQuote(
     quoteInputSchema.parse({
@@ -167,15 +173,13 @@ async function addQuote(lead: DemoLead, enquiryId: string, user: SessionUser, se
       validUntil: addDays(today, 7),
       adults: lead.adults,
       childrenAges: children,
-      rooms: Math.ceil(lead.adults / 2),
-      extraBeds: children.filter((age) => age >= 12).length,
       stops,
       days: Array.from({ length: lead.nights + 1 }, (_, day) => {
         const template = setup.templates[day % Math.max(1, setup.templates.length)];
         return {
           title: template?.title ?? `Day ${day + 1}`,
           description: template?.description ?? null,
-          places: template?.places.map((place) => place.name) ?? [],
+          steps: template?.places.map((place) => ({ kind: "place", text: place.name })) ?? [],
         };
       }),
       vehicle: {
@@ -190,7 +194,10 @@ async function addQuote(lead: DemoLead, enquiryId: string, user: SessionUser, se
 
   if (lead.quote !== "draft") await changeStatus(quote.id, { status: "sent" });
   if (lead.quote === "accepted") {
-    await changeStatus(quote.id, { status: "accepted", acceptedOption: lead.stars === 4 ? options.length - 1 : 0 });
+    const acceptedOption = lead.stars === 4 ? options.length - 1 : 0;
+    const accepted = await changeStatus(quote.id, { status: "accepted", acceptedOption });
+    const amount = Math.round(accepted.options[acceptedOption].price.total / 5); // a 20% advance
+    await addPayment(accepted.bookingId!, { amount, method: "upi", paidOn: today, reference: null }, user);
   }
   if (lead.quote === "rejected") await changeStatus(quote.id, { status: "rejected" });
   return true;
@@ -268,7 +275,14 @@ async function removeDemo() {
       .from(enquiries)
       .where(inArray(enquiries.customerId, demoCustomers));
 
+    const demoQuotes = tx.select({ id: quotes.id }).from(quotes).where(inArray(quotes.enquiryId, demoEnquiries));
+    const demoBookings = tx.select({ id: bookings.id }).from(bookings).where(inArray(bookings.quoteId, demoQuotes));
+
     // Children first: Postgres refuses to delete a row that something still points to
+    await tx.delete(bookingPayments).where(inArray(bookingPayments.bookingId, demoBookings));
+    await tx.delete(bookingDrivers).where(inArray(bookingDrivers.bookingId, demoBookings));
+    await tx.delete(bookingStays).where(inArray(bookingStays.bookingId, demoBookings));
+    await tx.delete(bookings).where(inArray(bookings.quoteId, demoQuotes));
     const goneQuotes = await tx
       .delete(quotes)
       .where(inArray(quotes.enquiryId, demoEnquiries))

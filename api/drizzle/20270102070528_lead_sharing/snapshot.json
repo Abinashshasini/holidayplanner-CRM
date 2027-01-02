@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c62f8840-c0e7-42e3-ab98-2612e9015c5f",
+  "prevIds": [
+    "cfdb29ac-a6fc-49bc-876c-28b953086661"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "enquiries",
+        "assigned_at"
+      ],
+      "writes": [
+        "s|col|public.enquiries.assigned_at",
+        "n|col|public.enquiries.assigned_at",
+        "e|col|public.enquiries.assigned_at"
+      ],
+      "reads": [
+        "n|tbl|public.enquiries",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "enquiries",
+        "opened_at"
+      ],
+      "writes": [
+        "s|col|public.enquiries.opened_at",
+        "n|col|public.enquiries.opened_at",
+        "e|col|public.enquiries.opened_at"
+      ],
+      "reads": [
+        "n|tbl|public.enquiries",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "enquiries",
+        "name": "assigned_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "enquiries",
+        "name": "opened_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

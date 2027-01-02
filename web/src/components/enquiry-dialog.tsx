@@ -1,15 +1,16 @@
 "use client";
 
-import { ChevronDown, MapPin, Phone, UserRound } from "lucide-react";
+import { ChevronDown, MapPin, Megaphone, Phone, UserPlus, UserRound } from "lucide-react";
 import { useState } from "react";
 import { FormDialog } from "@/components/dialog";
 import { FieldRow, SelectField, TextArea, TextField } from "@/components/form";
 import { FormSection } from "@/components/form-section";
 import { useUser } from "@/components/user-context";
 import { api } from "@/lib/api";
+import { plural } from "@/lib/format";
 import { numberOrNull, textOrNull } from "@/lib/form-data";
 import { sourceIcons } from "@/lib/icons";
-import { sources, type Customer, type Enquiry, type EnquiryDetails, type Source, type User } from "@/lib/types";
+import { sources, type Customer, type Enquiry, type EnquiryDetails, type Person, type Source } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 import { ChildAges } from "./child-ages";
 import { Stepper } from "./quote-builder/stepper";
@@ -23,10 +24,10 @@ type Props = {
   onClose: () => void;
 };
 
-function SourceChoice({ value }: { value?: Source }) {
+function SourceChoice({ value, hasTitle }: { value?: Source; hasTitle: boolean }) {
   return (
     <fieldset>
-      <legend className="mb-1.5 text-sm font-medium">How did they find us?</legend>
+      <legend className={hasTitle ? "mb-1.5 text-sm font-medium" : "sr-only"}>How did they find us?</legend>
       <div className="flex flex-wrap gap-2">
         {(Object.keys(sources) as Source[]).map((source) => {
           const Icon = sourceIcons[source];
@@ -47,8 +48,10 @@ function SourceChoice({ value }: { value?: Source }) {
 }
 
 export function EnquiryDialog({ title, enquiry, customer, onSaved, onClose }: Props) {
-  const { isAdmin } = useUser();
-  const users = useApi<User[]>(isAdmin ? "/users" : null);
+  const me = useUser();
+  const { isAdmin } = me;
+  const isNewPerson = !enquiry && !customer;
+  const people = useApi<Person[]>(isAdmin && !enquiry ? "/enquiries/people" : null);
   const [adults, setAdults] = useState(enquiry?.adults ?? 2);
   const [childrenAges, setChildrenAges] = useState(enquiry?.childrenAges ?? []);
   const [nights, setNights] = useState(enquiry?.nights ?? 0); // 0 means they do not know yet
@@ -68,30 +71,28 @@ export function EnquiryDialog({ title, enquiry, customer, onSaved, onClose }: Pr
       hotelStars: numberOrNull(data, "hotelStars"),
       budget: numberOrNull(data, "budget"),
     };
-    const chosen = textOrNull(data, "assignedTo");
-    // Only an admin may send this, and only when it changed
-    const assignee = isAdmin && users.data && chosen !== (enquiry?.assignedTo ?? null) ? { assignedTo: chosen } : {};
-
     if (enquiry) {
-      onSaved(await api<Enquiry>(`/enquiries/${enquiry.id}`, { method: "PATCH", body: { ...details, ...assignee } }));
+      onSaved(await api<Enquiry>(`/enquiries/${enquiry.id}`, { method: "PATCH", body: details }));
       return;
     }
     const person = customer
       ? { name: customer.name, phone: customer.phone }
       : { name: data.get("customer.name"), phone: data.get("customer.phone"), email: textOrNull(data, "customer.email") };
-    onSaved(await api<Enquiry>("/enquiries", { method: "POST", body: { ...details, ...assignee, customer: person } }));
+    // Only an admin chooses. For sales the field is not there, and the API gives them their own enquiry.
+    const assignedTo = textOrNull(data, "assignedTo");
+    onSaved(await api<Enquiry>("/enquiries", { method: "POST", body: { ...details, assignedTo, customer: person } }));
   }
 
   return (
     <FormDialog title={title} submitLabel="Save" onSubmit={save} onClose={onClose}>
-      <FormSection title="Who is it?" icon={UserRound}>
-        {!enquiry && !customer && (
+      <FormSection title={isNewPerson ? "Who is it?" : "How did they find us?"} icon={isNewPerson ? UserRound : Megaphone}>
+        {isNewPerson && (
           <FieldRow>
             <TextField label="Customer name" name="customer.name" autoComplete="off" required />
             <TextField label="Phone number" name="customer.phone" type="tel" autoComplete="off" placeholder="98611 51591" required />
           </FieldRow>
         )}
-        <SourceChoice value={enquiry?.source} />
+        <SourceChoice value={enquiry?.source} hasTitle={isNewPerson} />
       </FormSection>
 
       <FormSection title="What trip do they want?" icon={MapPin}>
@@ -117,6 +118,20 @@ export function EnquiryDialog({ title, enquiry, customer, onSaved, onClose }: Pr
         <WhenPicker value={nextCall} onChange={setNextCall} />
       </FormSection>
 
+      {/* Later, an admin changes this with one press on the page of the enquiry */}
+      {isAdmin && !enquiry && (
+        <FormSection title="Who looks after them?" icon={UserPlus}>
+          <SelectField label="Person" name="assignedTo" defaultValue="" disabled={!people.data} hint={people.error}>
+            <option value="">I will choose later</option>
+            {people.data?.map((person) => (
+              <option key={person.id} value={person.id}>
+                {person.id === me.id ? `${person.name} (you)` : person.name}, {plural(person.openLeads, "open enquiry")}
+              </option>
+            ))}
+          </SelectField>
+        </FormSection>
+      )}
+
       {/* Closed at first, so the form looks short. Nothing in here is needed. */}
       <details className="group rounded-box bg-band">
         <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 [&::-webkit-details-marker]:hidden">
@@ -137,27 +152,7 @@ export function EnquiryDialog({ title, enquiry, customer, onSaved, onClose }: Pr
                 </option>
               ))}
             </SelectField>
-            {!enquiry && !customer && <TextField label="Email" name="customer.email" type="email" autoComplete="off" />}
-            {/* The key resets the box once the users arrive, so the right person is selected */}
-            {isAdmin && (
-              <SelectField
-                key={users.data ? "ready" : "loading"}
-                label="Who looks after them"
-                name="assignedTo"
-                defaultValue={enquiry?.assignedTo ?? ""}
-                disabled={!users.data}
-                hint={users.error}
-              >
-                <option value="">Nobody yet</option>
-                {users.data
-                  ?.filter((user) => user.isActive || user.id === enquiry?.assignedTo)
-                  .map((user) => (
-                    <option key={user.id} value={user.id}>
-                      {user.name}
-                    </option>
-                  ))}
-              </SelectField>
-            )}
+            {isNewPerson && <TextField label="Email" name="customer.email" type="email" autoComplete="off" />}
           </FieldRow>
         </div>
       </details>

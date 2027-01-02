@@ -1,24 +1,28 @@
 "use client";
 
-import { ArrowLeft, CalendarClock, FileText, MapPin, MessageCircle, Pencil, Phone, PhoneMissed, StickyNote } from "lucide-react";
-import Link from "next/link";
+import { CalendarClock, FileText, MapPin, Pencil, Phone, PhoneMissed, StickyNote, UserPlus } from "lucide-react";
 import { useParams } from "next/navigation";
-import { useState } from "react";
-import { Avatar } from "@/components/avatar";
+import { useEffect, useState } from "react";
+import { BackLink } from "@/components/back-link";
 import { Button, ButtonLink } from "@/components/button";
 import { DetailList } from "@/components/detail-list";
 import { Dialog } from "@/components/dialog";
 import { EnquiryDialog } from "@/components/enquiry-dialog";
-import { FollowUp } from "@/components/enquiry-parts";
+import { FollowUp, personName } from "@/components/enquiry-parts";
+import { GiveDialog, useGive } from "@/components/give-dialog";
+import { useInbox } from "@/components/inbox";
 import { DataView } from "@/components/list";
 import { NextStep } from "@/components/next-step";
 import { Panel } from "@/components/panel";
+import { PersonHeader } from "@/components/person-header";
 import { QuoteTable } from "@/components/quote-parts";
 import { StatusLine } from "@/components/status-line";
 import { useToast } from "@/components/toast";
+import { useUser } from "@/components/user-context";
 import { WhenPicker } from "@/components/when-picker";
 import { api } from "@/lib/api";
-import { formatDate, formatRupees, formatWhen, plural, travellers, whatsAppLink } from "@/lib/format";
+import { formatDate, formatPhone, formatRupees, formatWhen, plural, travellers } from "@/lib/format";
+import { isNewFor, isWaiting } from "@/lib/sharing";
 import { sources, statuses, type Enquiry, type Page, type QuoteRow, type Status } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
@@ -66,13 +70,13 @@ function WhatNow({ enquiry, quotes, change }: StepProps) {
         title="The trip is booked"
         actions={
           booked && (
-            <ButtonLink href={`/quotes/${booked.id}`} variant="primary">
-              See the trip
+            <ButtonLink href={booked.bookingId ? `/bookings/${booked.bookingId}` : `/quotes/${booked.id}`} variant="primary">
+              Open the booking
             </ButtonLink>
           )
         }
       >
-        Well done. Open the trip to see the hotels, the car and the price.
+        Well done. Open the booking for the payment, the confirmation and the hotel vouchers.
       </NextStep>
     );
   }
@@ -145,7 +149,7 @@ function WhatNow({ enquiry, quotes, change }: StepProps) {
         }
       >
         <a href={`tel:${enquiry.customerPhone}`} className="block text-2xl text-ink">
-          {enquiry.customerPhone}
+          {formatPhone(enquiry.customerPhone)}
         </a>
         Ask for the dates, how many people, and which hotels they like.
       </NextStep>
@@ -167,12 +171,55 @@ function WhatNow({ enquiry, quotes, change }: StepProps) {
   );
 }
 
+// Before anything else, an admin chooses who does the work
+function GiveStep({ enquiry, reload, onGive }: { enquiry: Enquiry; reload: () => void; onGive: () => void }) {
+  const me = useUser();
+  const toast = useToast();
+  const give = useGive({ enquiries: [enquiry], onChanged: reload });
+  return (
+    <NextStep
+      title={`Who looks after ${enquiry.customerName.split(" ")[0]}?`}
+      actions={
+        <>
+          <Button variant="primary" onClick={onGive}>
+            <UserPlus aria-hidden className="size-4" /> Give to…
+          </Button>
+          <Button onClick={() => give(me).catch((err: Error) => toast(err.message))}>I will do it</Button>
+        </>
+      }
+    >
+      {enquiry.assignedToName
+        ? `${enquiry.assignedToName} is switched off and cannot log in. Give this customer to someone else.`
+        : "Nobody has this customer yet, so nobody will call. Sales do not see it until you give it to someone."}
+    </NextStep>
+  );
+}
+
+// "Sita Das looks after this customer. Given today, 11:20 am, not opened yet."
+function lookedAfter(enquiry: Enquiry, me: { id: string; isAdmin: boolean }) {
+  if (!enquiry.assignedTo) return "Nobody looks after this customer yet";
+  if (enquiry.assignedTo === me.id) return "You look after this customer";
+  const isUnread = me.isAdmin && enquiry.assignedAt && !enquiry.openedAt;
+  return `${personName(enquiry)} looks after this customer${isUnread ? `. Given: ${formatWhen(enquiry.assignedAt!)}. Not opened yet` : ""}`;
+}
+
 function EnquiryView({ enquiry, quotes, reload }: { enquiry: Enquiry; quotes: QuoteRow[]; reload: () => void }) {
   const toast = useToast();
+  const me = useUser();
+  const { refresh } = useInbox();
+  const [isGiving, setIsGiving] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [isAskingWhen, setIsAskingWhen] = useState(false);
   const [nextCall, setNextCall] = useState<string | null>(null);
   const [error, setError] = useState<string>();
+  // After a yes or a no there is no call to plan, unless one was already set
+  const hasNextCall = (enquiry.status !== "won" && enquiry.status !== "lost") || enquiry.nextFollowUpAt !== null;
+
+  // The "New for you" mark goes away once the person has seen it
+  const isNew = isNewFor(me.id, enquiry);
+  useEffect(() => {
+    if (isNew) api(`/enquiries/${enquiry.id}/opened`, { method: "POST" }).then(refresh, () => undefined);
+  }, [isNew, enquiry.id, refresh]);
 
   async function patch(body: Change) {
     setError(undefined);
@@ -196,38 +243,17 @@ function EnquiryView({ enquiry, quotes, reload }: { enquiry: Enquiry; quotes: Qu
 
   return (
     <>
-      <Link href="/enquiries" className="mb-5 inline-flex items-center gap-2 text-sm hover:underline">
-        <ArrowLeft aria-hidden className="size-4" /> All enquiries
-      </Link>
-      <header className="mb-5 rounded-box bg-white p-5 shadow-card flex flex-wrap items-center justify-between gap-5">
-        <div className="flex items-center gap-4">
-          <Avatar name={enquiry.customerName} size="size-16 text-xl" />
-          <div>
-            <h1 className="text-3xl leading-tight text-balance">{enquiry.customerName}</h1>
-            <p className="mt-2 text-lg text-muted">{enquiry.customerPhone}</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {/* A computer cannot make a phone call, so this shows on phones only */}
-          <a
-            href={`tel:${enquiry.customerPhone}`}
-            className="hidden h-11 items-center gap-2 rounded-box bg-primary px-5 text-sm font-medium text-white pointer-coarse:flex"
-          >
-            <Phone aria-hidden className="size-4" /> Call
-          </a>
-          <a
-            href={whatsAppLink(enquiry.customerPhone)}
-            target="_blank"
-            rel="noreferrer"
-            className="flex h-11 items-center gap-2 rounded-box border border-ink/15 bg-white px-5 text-sm font-medium hover:border-ink"
-          >
-            <MessageCircle aria-hidden className="size-4" /> WhatsApp
-          </a>
-          <Button onClick={() => setIsEditing(true)}>
-            <Pencil aria-hidden className="size-4" /> Change details
+      <BackLink href="/enquiries">All enquiries</BackLink>
+      <PersonHeader name={enquiry.customerName} phone={enquiry.customerPhone} note={lookedAfter(enquiry, me)}>
+        {me.isAdmin && !isWaiting(enquiry) && (
+          <Button onClick={() => setIsGiving(true)}>
+            <UserPlus aria-hidden className="size-4" /> Give to someone else
           </Button>
-        </div>
-      </header>
+        )}
+        <Button onClick={() => setIsEditing(true)}>
+          <Pencil aria-hidden className="size-4" /> Change details
+        </Button>
+      </PersonHeader>
 
       {error && (
         <p role="alert" className="mb-4 rounded-box bg-danger-soft px-5 py-3 font-medium text-danger">
@@ -241,21 +267,27 @@ function EnquiryView({ enquiry, quotes, reload }: { enquiry: Enquiry; quotes: Qu
         </div>
       )}
 
-      <div className="grid items-stretch gap-5 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
-        <WhatNow enquiry={enquiry} quotes={quotes} change={change} />
-        <Panel title="Next call" icon={CalendarClock}>
-          <p className="text-lg">
-            <FollowUp enquiry={enquiry} />
-          </p>
-          <div className="mt-5 flex flex-wrap gap-2.5">
-            <Button onClick={() => setIsAskingWhen(true)}>{enquiry.nextFollowUpAt ? "Change the time" : "Set a time"}</Button>
-            {enquiry.status !== "won" && enquiry.status !== "lost" && (
-              <Button onClick={() => change({ status: "lost", nextFollowUpAt: null }, `Moved to ${statuses.lost}`)}>
-                They will not book
-              </Button>
-            )}
-          </div>
-        </Panel>
+      <div className={hasNextCall ? "grid items-stretch gap-5 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]" : ""}>
+        {me.isAdmin && isWaiting(enquiry) ? (
+          <GiveStep enquiry={enquiry} reload={reload} onGive={() => setIsGiving(true)} />
+        ) : (
+          <WhatNow enquiry={enquiry} quotes={quotes} change={change} />
+        )}
+        {hasNextCall && (
+          <Panel title="Next call" icon={CalendarClock}>
+            <p className="text-lg">
+              <FollowUp enquiry={enquiry} />
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2.5">
+              <Button onClick={() => setIsAskingWhen(true)}>{enquiry.nextFollowUpAt ? "Change the time" : "Set a time"}</Button>
+              {enquiry.status !== "won" && enquiry.status !== "lost" && (
+                <Button onClick={() => change({ status: "lost", nextFollowUpAt: null }, `Moved to ${statuses.lost}`)}>
+                  They will not book
+                </Button>
+              )}
+            </div>
+          </Panel>
+        )}
       </div>
 
       <Panel title="The trip they want" icon={MapPin} flush className="mt-5">
@@ -269,7 +301,6 @@ function EnquiryView({ enquiry, quotes, reload }: { enquiry: Enquiry; quotes: Qu
             ["Hotel", enquiry.hotelStars && `${enquiry.hotelStars} star`],
             ["Travelling from", enquiry.fromCity],
             ["Found us through", sources[enquiry.source]],
-            ["Looked after by", enquiry.assignedToName],
           ]}
         />
       </Panel>
@@ -285,6 +316,7 @@ function EnquiryView({ enquiry, quotes, reload }: { enquiry: Enquiry; quotes: Qu
         </Panel>
       )}
 
+      {isGiving && <GiveDialog enquiries={[enquiry]} onChanged={reload} onClose={() => setIsGiving(false)} />}
       {isEditing && (
         <EnquiryDialog
           title="Change details"

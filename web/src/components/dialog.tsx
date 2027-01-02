@@ -6,10 +6,15 @@ import { Button } from "./button";
 import { Form } from "./form";
 import { useToast } from "./toast";
 
-type DialogProps = { title: string; onClose: () => void; children: React.ReactNode };
+type DialogProps = {
+  title: string;
+  isWide?: boolean; // for something to read, like a PDF: it fills almost the whole screen
+  onClose: () => void;
+  children: React.ReactNode;
+};
 
 // The browser's own <dialog> handles the Escape key and keeps the focus inside
-export function Dialog({ title, onClose, children }: DialogProps) {
+export function Dialog({ title, isWide = false, onClose, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -27,10 +32,10 @@ export function Dialog({ title, onClose, children }: DialogProps) {
         event.preventDefault();
         onClose();
       }}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-box bg-white text-ink shadow-menu backdrop:bg-ink/40"
+      className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-hidden rounded-box bg-white text-ink shadow-menu backdrop:bg-ink/40 ${isWide ? "max-w-7xl" : "max-w-xl"}`}
     >
       <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
-        <div className="flex items-center justify-between gap-4 border-b border-line px-7 py-5">
+        <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-4 sm:px-7">
           <h2 id={titleId} className="text-xl font-semibold text-balance">
             {title}
           </h2>
@@ -43,7 +48,7 @@ export function Dialog({ title, onClose, children }: DialogProps) {
             <X className="size-4" />
           </button>
         </div>
-        <div className="overflow-y-auto p-7">{children}</div>
+        <div className={`scroll-pt-6 scroll-pb-24 overflow-y-auto ${isWide ? "p-4 sm:p-5" : "p-5 sm:p-7"}`}>{children}</div>
       </div>
     </dialog>
   );
@@ -64,7 +69,7 @@ export function FormDialog({ title, onClose, onSubmit, children, submitLabel }: 
 
   return (
     <Dialog title={title} onClose={onClose}>
-      <Form onCancel={onClose} onSubmit={submit} submitLabel={submitLabel}>
+      <Form footer="dialog" onCancel={onClose} onSubmit={submit} submitLabel={submitLabel}>
         {children}
       </Form>
     </Dialog>

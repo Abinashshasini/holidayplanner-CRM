@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/button";
 import { plural } from "@/lib/format";
-import { planFor, type DayDraft } from "@/lib/quote-draft";
+import { planFor, type DayDraft } from "@/lib/day-plan";
 import type { DayTemplate } from "@/lib/types";
 
 const MOST = 4; // enough to choose from at a glance

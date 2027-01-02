@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Form, TextField } from "@/components/form";
+import { Form, PasswordField, TextField } from "@/components/form";
 import { api } from "@/lib/api";
 
 export default function LoginPage() {
@@ -22,9 +22,9 @@ export default function LoginPage() {
         <img src="/logo.svg" alt="Holiday Planner" width={170} height={54} />
         <h1 className="mt-10 text-3xl leading-none">Welcome back</h1>
         <p className="mt-3 mb-8 text-sm text-muted">Log in with the account your admin gave you.</p>
-        <Form onSubmit={login} submitLabel="Log in">
+        <Form onSubmit={login} submitLabel="Log in" footer="wide">
           <TextField label="Email" name="email" type="email" autoComplete="username" required autoFocus />
-          <TextField label="Password" name="password" type="password" autoComplete="current-password" required />
+          <PasswordField label="Password" name="password" autoComplete="current-password" required />
         </Form>
       </div>
     </main>

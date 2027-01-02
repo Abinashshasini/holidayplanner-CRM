@@ -61,14 +61,26 @@ export const updateEnquirySchema = enquiryFields
   .partial()
   .refine(hasAtLeastOneField, NO_FIELDS_MESSAGE);
 
-// GET /api/enquiries?status=new&source=website&assignedTo=uuid&followUp=due&page=1&limit=20
+// GET /api/enquiries?search=balraj&status=new&source=website&assignedTo=uuid&followUp=due&page=1&limit=20
 export const listEnquiriesQuerySchema = pageSchema.extend({
   status: statusSchema.optional(),
   source: sourceSchema.optional(),
-  assignedTo: z.uuid("Invalid user id").optional(),
+  // "nobody" finds the leads an admin still has to give out
+  assignedTo: z.union([z.uuid(), z.literal("nobody")], "assignedTo must be a user id or nobody").optional(),
   followUp: z.enum(["due"], "followUp must be due").optional(),
+  search: z.string("Search must be text").trim().max(100, "Search is too long").optional(),
 });
 
+// POST /api/enquiries/assign gives one or many leads to a person. null takes them back.
+export const assignEnquiriesSchema = z.object({
+  ids: z
+    .array(z.uuid("Invalid enquiry id"), "ids must be a list")
+    .min(1, "Choose at least one enquiry")
+    .max(100, "Choose 100 enquiries or less"),
+  assignedTo: z.uuid("Invalid user id").nullable(),
+});
+
+export type AssignEnquiriesInput = z.infer<typeof assignEnquiriesSchema>;
 export type CreateEnquiryInput = z.infer<typeof createEnquirySchema>;
 export type UpdateEnquiryInput = z.infer<typeof updateEnquirySchema>;
 export type ListEnquiriesQuery = z.infer<typeof listEnquiriesQuerySchema>;

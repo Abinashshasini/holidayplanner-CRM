@@ -25,15 +25,17 @@ type EditorProps = {
   name: string;
   cities?: City[]; // only a place can move to another city
   cityId?: string;
-  onSave: (name: string, cityId?: string) => Promise<void>;
+  about?: string | null; // only a place has a text
+  onSave: (name: string, cityId?: string, about?: string) => Promise<void>;
   onDelete: () => Promise<void>;
   onClose: () => void;
 };
 
 // Opens in the row itself, so you never lose the place you were looking at
-function RowEditor({ label, name, cities, cityId, onSave, onDelete, onClose }: EditorProps) {
+function RowEditor({ label, name, cities, cityId, about, onSave, onDelete, onClose }: EditorProps) {
   const [text, setText] = useState(name);
   const [city, setCity] = useState(cityId);
+  const [line, setLine] = useState(about ?? "");
   const [error, setError] = useState<string>();
   const [isBusy, setIsBusy] = useState(false);
 
@@ -52,7 +54,7 @@ function RowEditor({ label, name, cities, cityId, onSave, onDelete, onClose }: E
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        run(() => onSave(text.trim(), city));
+        run(() => onSave(text.trim(), city, line.trim()));
       }}
       onKeyDown={(event) => event.key === "Escape" && onClose()}
       className="my-1 flex flex-wrap items-center gap-2 rounded-box bg-band p-3"
@@ -74,6 +76,17 @@ function RowEditor({ label, name, cities, cityId, onSave, onDelete, onClose }: E
             </option>
           ))}
         </select>
+      )}
+      {about !== undefined && (
+        <textarea
+          aria-label={`Text about ${name}`}
+          placeholder="Two or three sentences about it. The customer reads this in the quote."
+          rows={3}
+          maxLength={600}
+          value={line}
+          onChange={(event) => setLine(event.target.value)}
+          className={`${sheetInput} field-sizing-content h-auto! w-full py-2.5 leading-normal`}
+        />
       )}
       <Button type="submit" variant="primary" disabled={isBusy}>
         Save
@@ -165,9 +178,10 @@ export function CitySection({ city, cities, places, shown, hotels, days, isOpen,
     done(`${name} added to ${city.name}`, () => api(`/places/${place.id}`, { method: "DELETE" }));
   }
 
-  async function savePlace(place: Place, name: string, cityId?: string) {
-    await api(`/places/${place.id}`, { method: "PATCH", body: { name, cityId } });
-    done("Saved", () => api(`/places/${place.id}`, { method: "PATCH", body: { name: place.name, cityId: place.cityId } }));
+  async function savePlace(place: Place, name: string, cityId?: string, about?: string) {
+    await api(`/places/${place.id}`, { method: "PATCH", body: { name, cityId, about } });
+    const before = { name: place.name, cityId: place.cityId, about: place.about };
+    done("Saved", () => api(`/places/${place.id}`, { method: "PATCH", body: before }));
   }
 
   async function deletePlace(place: Place) {
@@ -176,7 +190,8 @@ export function CitySection({ city, cities, places, shown, hotels, days, isOpen,
       throw new Error(`${place.name} is used in ${used.map((day) => `“${day.title}”`).join(" and ")}. Take it out of there first.`);
     }
     await api(`/places/${place.id}`, { method: "DELETE" });
-    done(`${place.name} is deleted`, () => api("/places", { method: "POST", body: { name: place.name, cityId: place.cityId } }));
+    const before = { name: place.name, cityId: place.cityId, about: place.about };
+    done(`${place.name} is deleted`, () => api("/places", { method: "POST", body: before }));
   }
 
   async function saveCity(name: string) {
@@ -237,13 +252,17 @@ export function CitySection({ city, cities, places, shown, hotels, days, isOpen,
                       name={place.name}
                       cities={cities}
                       cityId={place.cityId}
-                      onSave={(name, cityId) => savePlace(place, name, cityId)}
+                      about={place.about}
+                      onSave={(name, cityId, about) => savePlace(place, name, cityId, about)}
                       onDelete={() => deletePlace(place)}
                       onClose={close}
                     />
                   ) : (
                     <div className="flex min-h-12 items-center gap-3 border-b border-line">
-                      <span className="min-w-0 flex-1">{place.name}</span>
+                      <span className="min-w-0 flex-1 py-2">
+                        {place.name}
+                        {place.about && <span className="block text-sm text-muted">{place.about}</span>}
+                      </span>
                       {used > 0 && <span className="hidden text-sm text-muted sm:inline">in {plural(used, "ready-made day")}</span>}
                       {isAdmin && (
                         <Button variant="quiet" className="min-h-10!" onClick={() => setEditing(place.id)}>

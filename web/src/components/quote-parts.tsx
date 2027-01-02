@@ -1,10 +1,8 @@
-import { ArrowRight, CircleCheck, CircleX, Clock, MapPin, PencilLine, Send, type LucideIcon } from "lucide-react";
+import { CircleCheck, CircleX, Clock, History, PencilLine, Send, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { formatDate, formatRupees, isExpired, plural, quoteNumber } from "@/lib/format";
+import { formatDate, formatPhone, formatRupees, isExpired, plural, quoteNumber } from "@/lib/format";
 import { quoteStatuses, type QuoteRow, type QuoteStatus } from "@/lib/types";
-import { Avatar } from "./avatar";
-import { ButtonLink } from "./button";
-import { ActionsCell, Cell, Table } from "./list";
+import { Cell, OpenCell, PersonCell, Row, Table } from "./list";
 import { Tag, type TagColor } from "./tag";
 
 const colors: Record<QuoteStatus, TagColor> = {
@@ -21,7 +19,10 @@ const icons: Record<QuoteStatus, LucideIcon> = {
   rejected: CircleX,
 };
 
-export function QuoteBadge({ quote }: { quote: { status: QuoteStatus; validUntil: string } }) {
+type BadgeProps = { quote: { status: QuoteStatus; validUntil: string }; isReplaced?: boolean };
+
+export function QuoteBadge({ quote, isReplaced = false }: BadgeProps) {
+  if (isReplaced) return <Tag icon={History}>Older version</Tag>;
   if (isExpired(quote)) {
     return (
       <Tag color="late" icon={Clock}>
@@ -36,73 +37,66 @@ export function QuoteBadge({ quote }: { quote: { status: QuoteStatus; validUntil
   );
 }
 
-// "Puri, 2 nights" for each stop
-const StopChips = ({ stops }: { stops: QuoteRow["stops"] }) => (
-  <span className="mt-1.5 flex flex-wrap gap-1.5">
-    {stops.map((stop, i) => (
-      <span key={i} className="inline-flex items-center gap-1 rounded-full bg-band px-2.5 py-1 text-xs whitespace-nowrap">
-        <MapPin aria-hidden className="size-3" />
-        {stop.city}, {plural(stop.nights, "night")}
-      </span>
-    ))}
-  </span>
-);
+// A newer version took the place of this one. The customer did not say no to the trip.
+export const isReplaced = (row: QuoteRow, rows: QuoteRow[]) =>
+  row.status === "rejected" && rows.some((other) => other.number === row.number && other.version > row.version);
+
+// After a yes, only the chosen price counts. Before that, every choice does.
+function Prices({ row }: { row: QuoteRow }) {
+  const options = row.acceptedOption === null ? row.options : [row.options[row.acceptedOption]];
+  return (
+    <ul className="space-y-0.5 @max-4xl/table:flex @max-4xl/table:flex-wrap @max-4xl/table:gap-x-5">
+      {options.map((option, i) => (
+        <li key={i} className="whitespace-nowrap">
+          <span className="font-medium tabular-nums">{formatRupees(option.total)}</span>{" "}
+          <span className="text-[0.8125rem] text-muted">{option.name}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function QuoteTable({ rows, showCustomer = true }: { rows: QuoteRow[]; showCustomer?: boolean }) {
   return (
-    <Table head={["Quote", ...(showCustomer ? ["Customer"] : []), "Trip", "Price", "Status", ""]}>
-      {rows.map((row) => (
-        <tr key={row.id}>
-          <Cell className="whitespace-nowrap">
-            <Link
-              href={`/quotes/${row.id}`}
-              className="text-base font-medium underline decoration-line decoration-2 underline-offset-4 hover:decoration-ink"
-            >
-              {quoteNumber(row)}
-            </Link>
-            <span className="mt-1 block text-xs text-muted">{formatDate(row.createdAt.slice(0, 10))}</span>
-          </Cell>
-          {showCustomer && (
-            <Cell>
-              <div className="flex items-center gap-3">
-                <Avatar name={row.customerName} />
-                <div>
-                  <span className="block font-medium">{row.customerName}</span>
-                  <span className="block text-xs text-muted">{row.customerPhone}</span>
-                </div>
-              </div>
+    <Table head={[...(showCustomer ? ["Customer"] : []), "Trip", "Price", "Quote", "Status", ""]}>
+      {rows.map((row) => {
+        const href = `/quotes/${row.id}`;
+        return (
+          <Row key={row.id} href={href}>
+            {showCustomer && (
+              <PersonCell name={row.customerName} href={href}>
+                {formatPhone(row.customerPhone)}
+              </PersonCell>
+            )}
+            <Cell className="@4xl/table:min-w-56">
+              <span className="line-clamp-2 font-medium">
+                {showCustomer ? (
+                  row.title
+                ) : (
+                  <Link href={href} className="underline-offset-4 group-hover:underline">
+                    {row.title}
+                  </Link>
+                )}
+              </span>
+              <span className="block text-[0.8125rem] text-muted">
+                {formatDate(row.startDate)}, {plural(row.nights, "night")}
+              </span>
             </Cell>
-          )}
-          <Cell className="min-w-60">
-            <span className="line-clamp-2 font-medium">{row.title}</span>
-            <span className="block text-xs text-muted">
-              {formatDate(row.startDate)}, {plural(row.nights, "night")}
-            </span>
-            <StopChips stops={row.stops} />
-          </Cell>
-          <Cell>
-            <ul className="space-y-1.5">
-              {row.options.map((option, i) => {
-                const isOut = row.acceptedOption !== null && row.acceptedOption !== i;
-                return (
-                  <li key={i} className={`whitespace-nowrap ${isOut ? "text-muted line-through" : ""}`}>
-                    <span className="font-medium">{formatRupees(option.total)}</span>{" "}
-                    <span className="text-xs text-muted">{option.name}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          </Cell>
-          <Cell>
-            <QuoteBadge quote={row} />
-          </Cell>
-          <ActionsCell>
-            <ButtonLink href={`/quotes/${row.id}`} variant="quiet" className="min-h-10! px-4!">
-              Open <ArrowRight aria-hidden className="size-4" />
-            </ButtonLink>
-          </ActionsCell>
-        </tr>
-      ))}
+            <Cell>
+              <Prices row={row} />
+            </Cell>
+            <Cell className="whitespace-nowrap @max-4xl/table:text-[0.8125rem] @max-4xl/table:text-muted">
+              <span className="@4xl/table:block">{quoteNumber(row)}</span>
+              <span className="@4xl/table:hidden">, </span>
+              <span className="text-[0.8125rem] text-muted">{formatDate(row.createdAt.slice(0, 10))}</span>
+            </Cell>
+            <Cell onPhone="corner">
+              <QuoteBadge quote={row} isReplaced={isReplaced(row, rows)} />
+            </Cell>
+            <OpenCell href={href} name={quoteNumber(row)} />
+          </Row>
+        );
+      })}
     </Table>
   );
 }

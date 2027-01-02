@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { QuoteDraft } from "@/lib/quote-draft";
 
-const VERSION = 1; // raise this when QuoteDraft changes shape, so an old draft is not read
+const VERSION = 3; // raise this when QuoteDraft changes shape, so an old draft is not read
 
 type Kept = { version: number; start: string; draft: QuoteDraft };
 

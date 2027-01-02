@@ -10,6 +10,7 @@ function selectPlaces() {
     .select({
       id: places.id,
       name: places.name,
+      about: places.about,
       cityId: places.cityId,
       city: cities.name,
     })

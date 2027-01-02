@@ -1,13 +1,24 @@
-import { and, eq, getColumns } from "drizzle-orm";
+import { and, eq, exists, getColumns, gte, sql } from "drizzle-orm";
 import { db } from "../../db";
-import { cities, hotels } from "../../db/schema";
+import { cities, hotelRates, hotels } from "../../db/schema";
 import { NotFoundError } from "../../shared/errors";
 import type { CreateHotelInput, ListHotelsQuery, UpdateHotelInput } from "./hotels.validation";
 
-// Every read returns all hotel columns plus the city's name
+// A hotel can only be chosen in a quote when it has a room price for today or later.
+// This is only a yes or no, so sales may see it.
+function hasRates() {
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const rates = db
+    .select({ id: hotelRates.id })
+    .from(hotelRates)
+    .where(and(eq(hotelRates.hotelId, hotels.id), gte(hotelRates.endDate, today)));
+  return sql<boolean>`${exists(rates)}`;
+}
+
+// Every read returns all hotel columns, the city's name, and if it has room prices
 function selectHotels() {
   return db
-    .select({ ...getColumns(hotels), city: cities.name })
+    .select({ ...getColumns(hotels), city: cities.name, hasRates: hasRates() })
     .from(hotels)
     .innerJoin(cities, eq(cities.id, hotels.cityId));
 }

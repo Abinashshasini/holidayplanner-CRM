@@ -6,12 +6,16 @@ import { Panel } from "@/components/panel";
 import { PriceBreakdown } from "@/components/price-breakdown";
 import { useUser } from "@/components/user-context";
 import { formatRupees } from "@/lib/format";
-import { changeAt } from "@/lib/quote-draft";
+import { changeAt } from "@/lib/day-plan";
+import { type OptionDraft } from "@/lib/quote-draft";
 import type { SectionProps } from "./quote-builder";
+import { RoundUp } from "./round-up";
 import type { Preview } from "./use-preview";
 
 export function PriceSection({ draft, update, data, preview, waitsFor }: SectionProps & { preview: Preview; waitsFor?: string }) {
   const { isAdmin } = useUser();
+  const change = (index: number, values: Partial<OptionDraft>) =>
+    update((old) => ({ ...old, options: changeAt(old.options, index, values) }));
 
   return (
     <div id="price" className="scroll-mt-28">
@@ -40,6 +44,16 @@ export function PriceSection({ draft, update, data, preview, waitsFor }: Section
                       </p>
                     )}
                     {priced && <PriceBreakdown option={priced.option} gstPercent={data.defaults.gstPercent} />}
+                    {priced?.option.price.calculated !== undefined && (
+                      <div className="mt-5 border-t border-line pt-5">
+                        <RoundUp
+                          name={`option-${i}-round-to`}
+                          calculated={priced.option.price.calculated}
+                          value={option.roundTo}
+                          onChange={(roundTo) => change(i, { roundTo })}
+                        />
+                      </div>
+                    )}
                     <div className="mt-5">
                       <TextField
                         label="Discount (₹)"
@@ -48,10 +62,7 @@ export function PriceSection({ draft, update, data, preview, waitsFor }: Section
                         value={option.discount === 0 ? "" : option.discount}
                         placeholder="0"
                         aria-invalid={isOverLimit}
-                        onChange={(event) => {
-                          const discount = Math.min(Number(event.target.value.replace(/\D/g, "")), 99_999_999);
-                          update((old) => ({ ...old, options: changeAt(old.options, i, { discount }) }));
-                        }}
+                        onChange={(event) => change(i, { discount: Math.min(Number(event.target.value.replace(/\D/g, "")), 99_999_999) })}
                         hint={
                           priced &&
                           (isAdmin

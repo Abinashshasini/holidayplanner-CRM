@@ -1,27 +1,28 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Avatar } from "@/components/avatar";
 import { ContactLinks } from "@/components/contact-links";
-import { ActionsCell, Cell, DataView, Filters, PageHeader, Pager, SearchField, Table } from "@/components/list";
-import { formatDate } from "@/lib/format";
+import {
+  ActionsCell,
+  Cell,
+  DataView,
+  Filters,
+  NoMatch,
+  OpenButton,
+  PageHeader,
+  Pager,
+  PersonCell,
+  Row,
+  SearchField,
+  Table,
+} from "@/components/list";
+import { formatDate, formatPhone } from "@/lib/format";
 import type { Customer, Page } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
+import { useListQuery } from "@/lib/use-list-query";
 
 export default function CustomersPage() {
-  const [text, setText] = useState("");
-  const [query, setQuery] = useState({ search: "", page: 1 });
-
-  // Wait until typing stops, so there is one request and not one per letter
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setQuery((old) => (old.search === text ? old : { search: text, page: 1 }));
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [text]);
-
-  const customers = useApi<Page<Customer>>(`/customers?${new URLSearchParams({ search: query.search, page: String(query.page) })}`);
+  const { filters, page, setFilters, setPage, clear } = useListQuery({ search: "" });
+  const customers = useApi<Page<Customer>>(`/customers?${new URLSearchParams({ search: filters.search, page: String(page) })}`);
 
   return (
     <>
@@ -29,39 +30,41 @@ export default function CustomersPage() {
 
       <Filters>
         <SearchField
-          aria-label="Search customers"
+          label="Search customers"
           placeholder="Name or phone number"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
+          value={filters.search}
+          onSearch={(search) => setFilters({ search })}
         />
       </Filters>
 
       <DataView
         state={customers}
         isEmpty={(data) => data.total === 0}
-        empty={query.search ? "No customer matches this search." : "No customers yet. Add an enquiry to create the first one."}
+        empty={filters.search ? <NoMatch what="customer" onClear={clear} /> : "No customers yet. Add an enquiry to create the first one."}
       >
         {(data) => (
           <>
-            <Table head={["Name", "Phone", "Email", "Added", ""]}>
+            <Table head={["Customer", "Phone", "Added", ""]}>
               {data.items.map((row) => (
-                <tr key={row.id}>
-                  <Cell className="font-medium">
-                    <Link href={`/customers/${row.id}`} className="flex items-center gap-3 hover:underline underline-offset-4">
-                      <Avatar name={row.name} size="size-10 text-sm" />
-                      {row.name}
-                    </Link>
+                <Row key={row.id} href={`/customers/${row.id}`}>
+                  <PersonCell name={row.name} href={`/customers/${row.id}`}>
+                    <span className="block @4xl/table:hidden">{formatPhone(row.phone)}</span>
+                    {row.email}
+                  </PersonCell>
+                  <Cell onPhone="hide" className="whitespace-nowrap">
+                    {formatPhone(row.phone)}
                   </Cell>
-                  <Cell className="whitespace-nowrap">{row.phone}</Cell>
-                  <Cell>{row.email ?? <span className="text-muted">Not set</span>}</Cell>
-                  <Cell className="whitespace-nowrap">{formatDate(row.createdAt.slice(0, 10))}</Cell>
+                  <Cell onPhone="hide" className="whitespace-nowrap">
+                    {formatDate(row.createdAt.slice(0, 10))}
+                  </Cell>
                   <ActionsCell>
                     <ContactLinks name={row.name} phone={row.phone} />
+                    <OpenButton href={`/customers/${row.id}`} name={row.name} />
                   </ActionsCell>
-                </tr>
+                </Row>
               ))}
             </Table>
-            <Pager {...data} onChange={(page) => setQuery({ ...query, page })} />
+            <Pager {...data} onChange={setPage} />
           </>
         )}
       </DataView>

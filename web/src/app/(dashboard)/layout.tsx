@@ -1,5 +1,7 @@
 "use client";
 
+import { Suspense } from "react";
+import { InboxProvider } from "@/components/inbox";
 import { DataView } from "@/components/list";
 import { ToastProvider } from "@/components/toast";
 import { TopBar } from "@/components/top-bar";
@@ -16,10 +18,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {(user) => (
         <UserProvider value={user}>
           <ToastProvider>
-            <TopBar />
-            <main className="px-3 pt-6 pb-20 sm:px-6 lg:ml-60">
-              <div className="mx-auto max-w-[88rem]">{children}</div>
-            </main>
+            <InboxProvider>
+              <TopBar />
+              <main className="px-3 pt-6 pb-20 sm:px-6 lg:ml-60">
+                {/* Next.js needs <Suspense> around pages that read the ?query part of the address */}
+                <div className="mx-auto max-w-[88rem]">
+                  <Suspense>{children}</Suspense>
+                </div>
+              </main>
+            </InboxProvider>
           </ToastProvider>
         </UserProvider>
       )}

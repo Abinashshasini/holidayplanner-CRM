@@ -2,6 +2,7 @@ import { z } from "zod";
 import { quoteStatuses } from "../../db/schema";
 import { pageSchema } from "../../shared/pagination";
 import { requiredText } from "../../shared/validation";
+import { stepKinds } from "./quotes.types";
 
 const optionalText = (label: string, max: number) =>
   z
@@ -22,19 +23,38 @@ const staySchema = z.object({
   roomType: requiredText("Room type", 50),
   mealPlan: z.enum(["EP", "CP", "MAP", "AP"], "Choose a meal plan"),
   similar: z.array(requiredText("Similar hotel")).max(5, "Add at most 5 similar hotels").default([]),
+  rooms: count("Rooms", 1, 50),
+  extraBeds: count("Extra beds", 0, 100).default(0),
 });
+
+const time = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "A time must look like 14:00")
+  .nullable()
+  .default(null);
 
 const daySchema = z.object({
   title: requiredText("Day title", 200),
   description: optionalText("Day description", 2000),
-  places: z.array(requiredText("Place")).max(20, "Add at most 20 places to a day").default([]),
+  steps: z
+    .array(
+      z.object({
+        kind: z.enum(stepKinds, "Unknown kind of step"),
+        time,
+        text: requiredText("Step", 300),
+      }),
+    )
+    .max(40, "Add at most 40 steps to a day")
+    .default([]),
 });
 
 const optionSchema = z.object({
   name: requiredText("Option name", 80),
   description: optionalText("Option description", 200),
-  stays: z.array(staySchema),
+  stays: z.array(z.array(staySchema).max(8, "Add at most 8 kinds of rooms to a city")),
   refresh: staySchema.nullable().default(null),
+  // The price with GST that sales want to tell the customer. Null means no rounding.
+  roundTo: z.int32("The rounded price must be whole rupees").min(1).nullable().default(null),
   discount: z.int32("Discount must be a whole number of rupees").min(0, "Discount cannot be negative"),
 });
 
@@ -57,12 +77,13 @@ export const quoteInputSchema = z
       )
       .max(50, "Too many children")
       .default([]),
-    rooms: count("Rooms", 1, 50),
-    extraBeds: count("Extra beds", 0, 100),
     arrival: optionalText("Arrival", 200),
+    arrivalTime: time,
     departure: optionalText("Departure", 200),
+    departureTime: time,
     stops: z
-      .array(z.object({ cityId: z.uuid("Choose a city"), nights: count("Nights", 1, 30) }))
+      // No city means a night on the train
+      .array(z.object({ cityId: z.uuid("Choose a city").nullable(), nights: count("Nights", 1, 30) }))
       .min(1, "Add at least one stop")
       .max(10, "Add at most 10 stops"),
     refresh: z
@@ -91,13 +112,25 @@ export const quoteInputSchema = z
     if (quote.vehicle && quote.vehicle.days > nights + 1) {
       problem(["vehicle", "days"], `The trip has only ${nights + 1} days`);
     }
-    if (quote.extraBeds > quote.rooms * 2) {
-      problem(["extraBeds"], "That is more than 2 extra beds in a room");
+    if (quote.stops.every((stop) => stop.cityId === null)) {
+      problem(["stops"], "Add at least one city with a hotel");
     }
     quote.options.forEach((option, i) => {
       if (option.stays.length !== quote.stops.length) {
-        problem(["options", i, "stays"], `${option.name}: choose one hotel for each stop`);
+        problem(["options", i, "stays"], `${option.name}: choose a hotel for each city`);
       }
+      option.stays.forEach((lines, n) => {
+        const needsHotel = quote.stops[n]?.cityId != null;
+        if (needsHotel && lines.length === 0) {
+          problem(["options", i, "stays", n], `${option.name}: choose a hotel for each city`);
+        }
+        if (!needsHotel && lines.length > 0) {
+          problem(["options", i, "stays", n], `${option.name}: a night on the train has no hotel`);
+        }
+        if (lines.some((line) => line.extraBeds > line.rooms * 2)) {
+          problem(["options", i, "stays", n], `${option.name}: that is more than 2 extra beds in a room`);
+        }
+      });
       if ((option.refresh !== null) !== (quote.refresh !== null)) {
         problem(["options", i, "refresh"], `${option.name}: choose the refreshment hotel`);
       }
@@ -119,6 +152,7 @@ export const listQuotesQuerySchema = pageSchema.extend({
   status: z.enum(quoteStatuses, `Status must be one of: ${quoteStatuses.join(", ")}`).optional(),
   customerId: z.uuid("Invalid customer id").optional(),
   enquiryId: z.uuid("Invalid enquiry id").optional(),
+  assignedTo: z.uuid("Invalid user id").optional(), // whose customers
   search: z.string("Search must be text").trim().max(100, "Search is too long").optional(),
 });
 

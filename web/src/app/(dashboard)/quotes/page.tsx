@@ -1,39 +1,35 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { DataView, Filters, FilterSelect, PageHeader, Pager, SearchField } from "@/components/list";
+import { DataView, Filters, FilterSelect, NoMatch, PageHeader, Pager, SearchField } from "@/components/list";
+import { OwnFilter } from "@/components/own-filter";
 import { QuoteTable } from "@/components/quote-parts";
+import { useUser } from "@/components/user-context";
 import { quoteStatuses, type Page, type QuoteRow } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
+import { useListQuery } from "@/lib/use-list-query";
 
 export default function QuotesPage() {
-  const [text, setText] = useState("");
-  const [query, setQuery] = useState({ search: "", status: "", page: 1 });
-
-  // Wait until typing stops, so there is one request and not one per letter
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setQuery((old) => (old.search === text ? old : { ...old, search: text, page: 1 }));
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [text]);
-
-  const params = new URLSearchParams({ page: String(query.page) });
-  if (query.search) params.set("search", query.search);
-  if (query.status) params.set("status", query.status);
+  const { filters, page, isFiltered, setFilters, setPage, clear } = useListQuery({ search: "", status: "", staff: "" });
+  const me = useUser();
+  const isOwn = !me.isAdmin && filters.staff === "";
+  const params = new URLSearchParams({ page: String(page) });
+  if (filters.search) params.set("search", filters.search);
+  if (filters.status) params.set("status", filters.status);
+  if (isOwn) params.set("assignedTo", me.id);
   const quotes = useApi<Page<QuoteRow>>(`/quotes?${params}`);
 
   return (
     <>
-      <PageHeader title="Quotes" description="Newest first. Press a quote to open it." />
+      <PageHeader title="Quotes" description="The newest is on top." />
       <Filters>
+        <OwnFilter what="quotes" value={filters.staff} onChange={(staff) => setFilters({ staff })} />
         <SearchField
-          aria-label="Search quotes"
+          label="Search quotes"
           placeholder="Customer or quote number"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
+          value={filters.search}
+          onSearch={(search) => setFilters({ search })}
         />
-        <FilterSelect aria-label="Status" value={query.status} onChange={(e) => setQuery({ ...query, status: e.target.value, page: 1 })}>
+        <FilterSelect aria-label="Status" value={filters.status} onChange={(event) => setFilters({ status: event.target.value })}>
           <option value="">Any status</option>
           {Object.entries(quoteStatuses).map(([value, label]) => (
             <option key={value} value={value}>
@@ -45,12 +41,18 @@ export default function QuotesPage() {
       <DataView
         state={quotes}
         isEmpty={(data) => data.total === 0}
-        empty={query.search || query.status ? "No quote matches." : "No quotes yet. Open an enquiry and press Make quote."}
+        empty={
+          isFiltered ? (
+            <NoMatch what="quote" onClear={clear} onEverybody={isOwn ? () => setFilters({ staff: "all" }) : undefined} />
+          ) : (
+            "No quotes yet. Open an enquiry and press Make quote."
+          )
+        }
       >
         {(data) => (
           <>
             <QuoteTable rows={data.items} />
-            <Pager {...data} onChange={(page) => setQuery({ ...query, page })} />
+            <Pager {...data} onChange={setPage} />
           </>
         )}
       </DataView>

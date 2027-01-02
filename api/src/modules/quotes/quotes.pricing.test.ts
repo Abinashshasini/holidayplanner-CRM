@@ -13,12 +13,20 @@ import {
 
 const rate = (values: Partial<Rate>): Rate => ({
   roomType: "Deluxe",
+  sleeps: 2,
   mealPlan: "CP",
   startDate: "2026-12-01",
   endDate: "2026-12-24",
   b2bPrice: 2500,
   extraBedPrice: 700,
   ...values,
+});
+
+const carOnly = (pricePerDay: number) => ({
+  stays: [],
+  vehicle: { pricePerDay, days: 1, count: 1 },
+  marginPercent: 0,
+  gstPercent: 5,
 });
 
 const christmas = rate({ startDate: "2026-12-25", endDate: "2027-01-05", b2bPrice: 4500 });
@@ -42,7 +50,7 @@ test("a room is offered only when every night has a price", () => {
   const nights = listNights("2026-12-24", 2);
   assert.deepEqual(findBookableRooms([rate({})], nights), []);
   assert.deepEqual(findBookableRooms([rate({}), christmas], nights), [
-    { roomType: "Deluxe", mealPlan: "CP" },
+    { roomType: "Deluxe", sleeps: 2, mealPlan: "CP" },
   ]);
 });
 
@@ -57,6 +65,7 @@ test("a full trip, worked out by hand", () => {
     vehicle: { pricePerDay: 4000, days: 4, count: 1 }, // 16000
     marginPercent: 10,
     gstPercent: 5,
+    roundTo: null,
     discount: 1000,
   });
 
@@ -66,10 +75,16 @@ test("a full trip, worked out by hand", () => {
     hotelMargin: 800,
     vehicleCost: 16000,
     percentMargin: 2770,
-    profit: 2570, // 800 + 2770 - 1000
+    profit: 2618, // 29518 without GST, minus the costs of 10900 and 16000
   });
-  // GST is on the price after the discount: 5% of 29470 is 1473.5, which rounds to 1474
-  assert.deepEqual(result.price, { price: 30470, discount: 1000, gst: 1474, total: 30944 });
+  // 30470 + 5% GST is 31994. After the discount it is 30994, and 29518 of that is without GST.
+  assert.deepEqual(result.price, {
+    calculated: 31994,
+    quoted: 31994,
+    discount: 1000,
+    gst: 1476,
+    total: 30994,
+  });
 });
 
 test("margin and extra beds are counted for the right number of rooms", () => {
@@ -78,6 +93,7 @@ test("margin and extra beds are counted for the right number of rooms", () => {
     vehicle: null,
     marginPercent: 0,
     gstPercent: 0,
+    roundTo: null,
     discount: 0,
   });
   assert.equal(costs.hotelCost, 2 * (3 * 2500 + 2 * 700));
@@ -86,9 +102,29 @@ test("margin and extra beds are counted for the right number of rooms", () => {
 });
 
 test("a discount can never be more than the price", () => {
-  const input = { stays: [], vehicle: { pricePerDay: 1000, days: 1, count: 1 }, marginPercent: 0, gstPercent: 5 };
-  assert.equal(calculatePrice({ ...input, discount: 1000 }).price.total, 0);
-  assert.throws(() => calculatePrice({ ...input, discount: 1001 }), RangeError);
+  const input = { ...carOnly(1000), roundTo: null };
+  assert.equal(calculatePrice({ ...input, discount: 1050 }).price.total, 0);
+  assert.throws(() => calculatePrice({ ...input, discount: 1051 }), RangeError);
+});
+
+test("46,000 is rounded up to 49,000, and the discount comes off 49,000", () => {
+  const { price, costs } = calculatePrice({ ...carOnly(43810), roundTo: 49000, discount: 2000 });
+  // 43810 + 5% is 46000.5. The customer pays exactly 47000, and 44762 of it is without GST.
+  assert.deepEqual(price, { calculated: 46001, quoted: 49000, discount: 2000, gst: 2238, total: 47000 });
+  assert.equal(costs.profit, 44762 - 43810);
+});
+
+test("rounding never makes the price lower", () => {
+  const { price } = calculatePrice({ ...carOnly(50000), roundTo: 49000, discount: 0 });
+  assert.equal(price.quoted, 52500);
+});
+
+test("without rounding or discount, GST is exactly the percent on top", () => {
+  for (let amount = 1; amount < 60_000; amount += 7) {
+    const { price } = calculatePrice({ ...carOnly(amount), roundTo: null, discount: 0 });
+    assert.equal(price.gst, percentOf(amount, 5));
+    assert.equal(price.total, amount + price.gst);
+  }
 });
 
 test("percentages with decimals round to whole rupees", () => {

@@ -11,7 +11,9 @@
     "db:seed": "tsx src/db/seed.ts",
     "db:create-admin": "tsx src/db/create-admin.ts",
     "db:demo": "tsx src/db/demo.ts",
-    "db:demo:remove": "tsx src/db/demo.ts remove"
+    "db:demo:remove": "tsx src/db/demo.ts remove",
+    "db:packages": "tsx src/db/packages.ts",
+    "db:clear": "tsx src/db/clear.ts"
   },
   "keywords": [],
   "author": "",

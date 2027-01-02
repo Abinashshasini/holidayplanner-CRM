@@ -1,47 +1,63 @@
 "use client";
 
-import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
-import { DataView, PageHeader } from "@/components/list";
+import { useState } from "react";
+import { ButtonLink } from "@/components/button";
+import { Cell, DataView, Filters, NoMatch, PageHeader, PersonCell, Row, SearchField, Table } from "@/components/list";
 import { StatusBadge } from "@/components/enquiry-parts";
 import { QuoteBuilder } from "@/components/quote-builder/quote-builder";
 import { useBuilderData } from "@/components/quote-builder/use-builder-data";
-import { tripSummary } from "@/lib/format";
+import { formatPhone, tripSummary } from "@/lib/format";
 import { draftFromEnquiry } from "@/lib/quote-draft";
 import type { Enquiry, Page } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
 // A quote always belongs to an enquiry, so choose that first
 function ChooseEnquiry() {
-  const enquiries = useApi<Page<Enquiry>>("/enquiries?limit=100");
+  const [search, setSearch] = useState("");
+  const enquiries = useApi<Page<Enquiry>>(`/enquiries?${new URLSearchParams({ limit: "100", ...(search && { search }) })}`);
   const isOpen = (enquiry: Enquiry) => enquiry.status !== "won" && enquiry.status !== "lost";
   return (
     <>
-      <PageHeader title="New quote" description="Choose the enquiry this quote is for. The newest is first." />
+      <PageHeader title="Who is the quote for?" description="Choose the enquiry. The newest is on top.">
+        <ButtonLink href="/enquiries">New customer? Add the enquiry first</ButtonLink>
+      </PageHeader>
+      <Filters>
+        <SearchField label="Search enquiries" placeholder="Name or phone number" value={search} onSearch={setSearch} />
+      </Filters>
       <DataView
         state={enquiries}
         isEmpty={(data) => !data.items.some(isOpen)}
-        empty="No open enquiries. Add one on the Enquiries page, then come back."
+        empty={
+          search ? <NoMatch what="open enquiry" onClear={() => setSearch("")} /> : "No open enquiries. Add one on the Enquiries page first."
+        }
       >
         {(data) => (
-          <ul className="grid gap-3 md:grid-cols-2">
-            {data.items.filter(isOpen).map((enquiry) => (
-              <li key={enquiry.id}>
-                <Link
-                  href={`/quotes/new?enquiry=${enquiry.id}`}
-                  className="flex h-full items-start justify-between gap-4 rounded-box bg-white p-5 shadow-card outline-ink hover:outline-1"
-                >
-                  <span>
-                    <span className="block text-xl">{enquiry.customerName}</span>
-                    <span className="block text-sm">{enquiry.destination ?? "Destination not set"}</span>
-                    <span className="block text-sm text-muted">{tripSummary(enquiry)}</span>
-                  </span>
-                  <StatusBadge status={enquiry.status} />
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <Table head={["Customer", "Trip", "Status", ""]}>
+            {data.items.filter(isOpen).map((enquiry) => {
+              const href = `/quotes/new?enquiry=${enquiry.id}`;
+              return (
+                <Row key={enquiry.id} href={href}>
+                  <PersonCell name={enquiry.customerName} href={href}>
+                    {formatPhone(enquiry.customerPhone)}
+                  </PersonCell>
+                  <Cell>
+                    <span className="font-medium">{enquiry.destination ?? "Trip not decided"}</span>
+                    <span className="block text-[0.8125rem] text-muted">{tripSummary(enquiry)}</span>
+                  </Cell>
+                  <Cell onPhone="corner">
+                    <StatusBadge status={enquiry.status} />
+                  </Cell>
+                  <Cell onPhone="hide" className="text-right @4xl/table:py-2!">
+                    <ButtonLink href={href} variant="quiet" className="min-h-10! px-4!">
+                      Make quote <span className="sr-only">for {enquiry.customerName}</span> <ArrowRight aria-hidden className="size-4" />
+                    </ButtonLink>
+                  </Cell>
+                </Row>
+              );
+            })}
+          </Table>
         )}
       </DataView>
     </>
@@ -73,16 +89,7 @@ function NewQuote({ enquiryId }: { enquiryId: string }) {
   );
 }
 
-function Content() {
+export default function NewQuotePage() {
   const enquiryId = useSearchParams().get("enquiry");
   return enquiryId ? <NewQuote key={enquiryId} enquiryId={enquiryId} /> : <ChooseEnquiry />;
-}
-
-// Next.js needs <Suspense> around anything that reads the ?query part of the URL
-export default function NewQuotePage() {
-  return (
-    <Suspense>
-      <Content />
-    </Suspense>
-  );
 }

@@ -48,7 +48,7 @@ export function PlaceList({ places, onChange }: Props) {
               <button
                 type="button"
                 onClick={() => onChange(places.filter((other) => other.id !== place.id))}
-                className="h-10 rounded-box px-3 text-sm font-medium text-danger hover:bg-danger-soft"
+                className="h-10 rounded-box px-3 text-sm font-medium text-muted hover:bg-danger-soft hover:text-danger"
               >
                 Remove <span className="sr-only">{place.name}</span>
               </button>

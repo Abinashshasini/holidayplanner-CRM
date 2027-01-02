@@ -13,6 +13,11 @@ export const END_BEFORE_START_MESSAGE = "End date cannot be before start date";
 const rateFields = z.object({
   // Trimmed, so "Deluxe " and "Deluxe" are the same room type
   roomType: requiredText("Room type", 50),
+  sleeps: z
+    .int("Write how many people sleep in the room")
+    .min(1, "At least 1 person sleeps in a room")
+    .max(12, "At most 12 people sleep in a room")
+    .optional(),
   mealPlan: z.enum(["EP", "CP", "MAP", "AP"], "Meal plan must be EP, CP, MAP or AP"),
   // Both dates are part of the season
   startDate: z.iso.date("Start date must be a date like 2026-09-01"),

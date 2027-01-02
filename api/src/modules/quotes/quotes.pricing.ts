@@ -7,6 +7,7 @@ export type MealPlan = "EP" | "CP" | "MAP" | "AP";
 
 export type Rate = {
   roomType: string;
+  sleeps: number;
   mealPlan: MealPlan;
   startDate: string;
   endDate: string; // the last night, included
@@ -22,10 +23,11 @@ export type PricedStay = {
 };
 
 export type PriceInput = {
-  stays: PricedStay[];
+  stays: PricedStay[]; // one for each kind of room in each hotel
   vehicle: { pricePerDay: number; days: number; count: number } | null;
   marginPercent: number;
   gstPercent: number;
+  roundTo: number | null; // 46,137 can become 49,000
   discount: number;
 };
 
@@ -52,12 +54,12 @@ export const findRate = (rates: Rate[], roomType: string, mealPlan: MealPlan, ni
 
 // The rooms that have a price for every night, not just the first one
 export function findBookableRooms(rates: Rate[], nights: string[]) {
-  const rooms = new Map<string, { roomType: string; mealPlan: MealPlan }>();
-  for (const { roomType, mealPlan } of rates) {
+  const rooms = new Map<string, { roomType: string; sleeps: number; mealPlan: MealPlan }>();
+  for (const { roomType, sleeps, mealPlan } of rates) {
     const key = `${roomType.trim().toLowerCase()}|${mealPlan}`;
     if (rooms.has(key)) continue;
     if (nights.every((night) => findRate(rates, roomType, mealPlan, night))) {
-      rooms.set(key, { roomType, mealPlan });
+      rooms.set(key, { roomType, sleeps, mealPlan });
     }
   }
   return [...rooms.values()];
@@ -70,15 +72,20 @@ export const percentOf = (amount: number, percent: number) =>
 export const maxDiscountFor = (price: number, percent: number) =>
   Math.floor((price * Math.round(percent * 100)) / 10_000);
 
+// 105 with 5% GST inside is 100 without it
+const withoutGst = (amount: number, percent: number) =>
+  Math.round((amount * 10_000) / (10_000 + Math.round(percent * 100)));
+
 const sum = (numbers: number[]) => numbers.reduce((total, n) => total + n, 0);
 
 // 1. Hotel cost + rupee margin per room, per night
 // 2. + car
-// 3. + percent margin on all of it   = price
-// 4. - discount
-// 5. + GST                           = total
+// 3. + percent margin on all of it
+// 4. + GST                           = calculated
+// 5. rounded up, when sales want it  = quoted
+// 6. - discount                      = total, with GST inside
 export function calculatePrice(input: PriceInput): { price: QuotePrice; costs: QuoteCosts } {
-  const { stays, vehicle, marginPercent, gstPercent, discount } = input;
+  const { stays, vehicle, marginPercent, gstPercent, roundTo, discount } = input;
 
   const hotelCost = sum(
     stays.flatMap(({ nights, rooms, extraBeds }) =>
@@ -89,18 +96,21 @@ export function calculatePrice(input: PriceInput): { price: QuotePrice; costs: Q
   const vehicleCost = vehicle ? vehicle.pricePerDay * vehicle.days * vehicle.count : 0;
   const percentMargin = percentOf(hotelCost + hotelMargin + vehicleCost, marginPercent);
 
-  const price = hotelCost + hotelMargin + vehicleCost + percentMargin;
-  if (discount > price) throw new RangeError("The discount is bigger than the price");
+  const beforeGst = hotelCost + hotelMargin + vehicleCost + percentMargin;
+  const calculated = beforeGst + percentOf(beforeGst, gstPercent);
+  const quoted = Math.max(calculated, roundTo ?? 0); // rounding only ever goes up
+  if (discount > quoted) throw new RangeError("The discount is bigger than the price");
 
-  const gst = percentOf(price - discount, gstPercent);
+  const total = quoted - discount;
+  const income = withoutGst(total, gstPercent); // GST is not ours to keep
   return {
-    price: { price, discount, gst, total: price - discount + gst },
+    price: { calculated, quoted, discount, gst: total - income, total },
     costs: {
       hotelCost,
       hotelMargin,
       vehicleCost,
       percentMargin,
-      profit: hotelMargin + percentMargin - discount,
+      profit: income - hotelCost - vehicleCost,
     },
   };
 }

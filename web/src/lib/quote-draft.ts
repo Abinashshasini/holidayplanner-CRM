@@ -1,13 +1,19 @@
+import { emptyDay, fitFrames, writeFrames, type DayDraft } from "./day-plan";
 import { addDays, plural } from "./format";
-import type { City, DayTemplate, Enquiry, MealPlan, Quote } from "./types";
+import { emptyStay, fitRooms, suggestRooms, type StayDraft } from "./rooms";
+import type { City, Enquiry, PackagePlan, Quote, QuoteStop } from "./types";
 
 // What the quote builder keeps in memory while someone fills it in.
 // The functions here never change a draft: they return a new one.
 
-export type StayDraft = { hotelId: string; roomType: string; mealPlan: MealPlan | ""; similar: string };
-export type OptionDraft = { name: string; stays: StayDraft[]; refresh: StayDraft; discount: number };
-export type DayDraft = { title: string; description: string; places: string[] };
-export type StopDraft = { cityId: string; nights: number };
+export type OptionDraft = {
+  name: string;
+  stays: StayDraft[][]; // for each stop: one line for each kind of room
+  refresh: StayDraft;
+  roundTo: number | null;
+  discount: number;
+};
+export type StopDraft = { cityId: string | null; nights: number }; // "" = not chosen yet, null = a night on the train
 
 export type QuoteDraft = {
   enquiryId: string;
@@ -17,10 +23,11 @@ export type QuoteDraft = {
   validUntil: string;
   adults: number;
   childrenAges: number[];
-  rooms: number;
-  extraBeds: number;
   arrival: string;
+  arrivalTime: string;
   departure: string;
+  departureTime: string;
+  hotelFirst: boolean; // on the first day: to the hotel, or sightseeing first
   stops: StopDraft[];
   refresh: { cityId: string; rooms: number } | null;
   days: DayDraft[];
@@ -28,23 +35,18 @@ export type QuoteDraft = {
   options: OptionDraft[];
 };
 
-const emptyStay = (): StayDraft => ({ hotelId: "", roomType: "", mealPlan: "", similar: "" });
-const emptyDay = (): DayDraft => ({ title: "", description: "", places: [] });
-
 export const countNights = (stops: { nights: number }[]) => stops.reduce((sum, stop) => sum + stop.nights, 0);
 
-// A child under 12 shares the parents' bed. Everyone else needs one.
-// Two sleep in a room, and a third gets an extra bed.
-export function suggestRooms(adults: number, childrenAges: number[]) {
-  const sleepers = adults + childrenAges.filter((age) => age >= 12).length;
-  const rooms = Math.max(Math.ceil(adults / 2), Math.ceil(sleepers / 3));
-  return { rooms, extraBeds: Math.max(0, sleepers - rooms * 2) };
-}
+type Travellers = Pick<QuoteDraft, "adults" | "childrenAges">;
 
-export const emptyOption = (stops: number, name: string): OptionDraft => ({
+// The hotels of one stop before anyone chose them. On the train there are none.
+const emptyStays = (stop: StopDraft, travellers: Travellers) => (stop.cityId === null ? [] : [emptyStay(suggestRooms(travellers))]);
+
+export const emptyOption = (stops: StopDraft[], travellers: Travellers, name: string): OptionDraft => ({
   name,
-  stays: Array.from({ length: stops }, emptyStay),
-  refresh: emptyStay(),
+  stays: stops.map((stop) => emptyStays(stop, travellers)),
+  refresh: emptyStay({ rooms: 1, extraBeds: 0 }),
+  roundTo: null,
   discount: 0,
 });
 
@@ -73,23 +75,60 @@ export function draftFromEnquiry(enquiry: Enquiry, validUntil: string, hotelCiti
     validUntil,
     adults: enquiry.adults,
     childrenAges: enquiry.childrenAges,
-    ...suggestRooms(enquiry.adults, enquiry.childrenAges),
     arrival: "",
+    arrivalTime: "",
     departure: "",
+    departureTime: "",
+    hotelFirst: true,
     stops,
     refresh: null,
     days: Array.from({ length: nights + 1 }, emptyDay),
     vehicle: { vehicleId: "", count: 1, days: nights + 1 },
-    options: [emptyOption(stops.length, enquiry.hotelStars ? `${enquiry.hotelStars} star` : "3 star")],
+    options: [emptyOption(stops, enquiry, enquiry.hotelStars ? `${enquiry.hotelStars} star` : "3 star")],
   };
 }
 
+const roundedPrice = ({ calculated = 0, quoted = 0 }: Quote["options"][number]["price"]) => (quoted > calculated ? quoted : null);
+
+// Clean prices above this one. 46,137 gives 47,000, 49,000 and 50,000.
+export function roundUpChoices(price: number) {
+  const next = (step: number, end = 0) => Math.floor((price - end) / step + 1) * step + end;
+  const [first, ...rest] = [...new Set([next(1000), next(5000), next(10_000, 9000)])].sort((a, b) => a - b);
+  // A jump of more than 20% would surprise the customer
+  return [first, ...rest.filter((choice) => choice <= price * 1.2)];
+}
+
+// Day 1 shows if they go to the hotel first
+export function startsAtHotel(steps: { kind: string }[]) {
+  const checkin = steps.findIndex((step) => step.kind === "checkin");
+  const place = steps.findIndex((step) => step.kind === "place");
+  return checkin < 0 || place < 0 || checkin < place;
+}
+
+const toDayDrafts = (days: PackagePlan["days"]): DayDraft[] =>
+  days.map(({ title, description, steps }) => ({
+    title,
+    description: description ?? "",
+    steps: steps.map(({ kind, time, text }) => ({ kind, time: time ?? "", text })),
+  }));
+
 export function draftFromQuote(quote: Quote): QuoteDraft {
-  const toStay = (stay: Quote["options"][number]["stays"][number]): StayDraft => ({
-    hotelId: stay.hotelId,
-    roomType: stay.roomType,
-    mealPlan: stay.mealPlan,
-    similar: stay.similar.join(", "),
+  const toStay = ({
+    hotelId,
+    roomType,
+    sleeps,
+    mealPlan,
+    rooms,
+    extraBeds,
+    similar,
+  }: Quote["options"][number]["stays"][number][number]) => ({
+    hotelId,
+    roomType,
+    sleeps,
+    mealPlan,
+    rooms,
+    extraBeds,
+    similar: similar.join(", "),
   });
   return {
     enquiryId: quote.enquiryId,
@@ -99,17 +138,14 @@ export function draftFromQuote(quote: Quote): QuoteDraft {
     validUntil: quote.validUntil,
     adults: quote.adults,
     childrenAges: quote.childrenAges,
-    rooms: quote.rooms,
-    extraBeds: quote.extraBeds,
     arrival: quote.arrival ?? "",
+    arrivalTime: quote.arrivalTime ?? "",
     departure: quote.departure ?? "",
+    departureTime: quote.departureTime ?? "",
+    hotelFirst: startsAtHotel(quote.days[0].steps),
     stops: quote.stops.map(({ cityId, nights }) => ({ cityId, nights })),
     refresh: quote.refresh && { cityId: quote.refresh.cityId, rooms: quote.refresh.rooms },
-    days: quote.days.map((day) => ({
-      title: day.title,
-      description: day.description ?? "",
-      places: day.places,
-    })),
+    days: toDayDrafts(quote.days),
     vehicle: quote.vehicle && {
       vehicleId: quote.vehicle.vehicleId,
       count: quote.vehicle.count,
@@ -117,21 +153,51 @@ export function draftFromQuote(quote: Quote): QuoteDraft {
     },
     options: quote.options.map((option) => ({
       name: option.name,
-      stays: option.stays.map(toStay),
-      refresh: option.refresh ? toStay(option.refresh) : emptyStay(),
+      stays: option.stays.map((lines) => lines.map(toStay)),
+      refresh: option.refresh ? toStay(option.refresh) : emptyStay({ rooms: 1, extraBeds: 0 }),
+      roundTo: roundedPrice(option.price),
       discount: option.price.discount,
     })),
   };
 }
 
-// The number of days must always be nights + 1, and the car usually stays for all of them
-function fitDays(draft: QuoteDraft, stops: StopDraft[]): Pick<QuoteDraft, "stops" | "days" | "vehicle"> {
+// A package brings the cities and the days. Who travels, when, and how they arrive stays.
+export function applyPackage(draft: QuoteDraft, plan: PackagePlan, cities: City[]): QuoteDraft {
+  const isKnown = (stop: QuoteStop) => stop.cityId === null || cities.some((city) => city.id === stop.cityId);
+  const stops = plan.stops.map((stop) => ({ cityId: isKnown(stop) ? stop.cityId : "", nights: stop.nights }));
+  const asPackage: QuoteDraft = {
+    ...draft,
+    ...fitDays(draft, stops, 0),
+    days: toDayDrafts(plan.days),
+    options: draft.options.map((option) => ({ ...option, stays: stops.map((stop) => emptyStays(stop, draft)) })),
+    arrival: plan.arrival ?? "",
+    arrivalTime: "",
+    departure: plan.departure ?? "",
+    departureTime: "",
+    refresh: null,
+    hotelFirst: startsAtHotel(plan.days[0].steps),
+  };
+  // "Pickup at the airport" in the package becomes the place where these people arrive
+  const { arrivalTime, departureTime, refresh } = draft;
+  const arrival = draft.arrival || asPackage.arrival;
+  const departure = draft.departure || asPackage.departure;
+  const next = { ...asPackage, arrival, arrivalTime, departure, departureTime, refresh };
+  return writeFrames(fitFrames(asPackage, next, cities), cities);
+}
+
+// The number of days must always be nights + 1, and the car usually stays for all of them.
+// One more night in Puri is one more day in Puri: the day of driving on and the last day stay what they are.
+function fitDays(draft: QuoteDraft, stops: StopDraft[], stop: number): Pick<QuoteDraft, "stops" | "days" | "vehicle"> {
   const oldLength = draft.days.length;
   const length = countNights(stops) + 1;
+  const end = countNights(draft.stops.slice(0, stop + 1)); // the day they leave this stop
+  const more = length - oldLength;
+  const days =
+    more >= 0 ? draft.days.toSpliced(end, 0, ...Array.from({ length: more }, emptyDay)) : draft.days.toSpliced(end + more, -more);
   const { vehicle } = draft;
   return {
     stops,
-    days: Array.from({ length }, (_, i) => draft.days[i] ?? emptyDay()),
+    days,
     vehicle: vehicle && {
       ...vehicle,
       days: vehicle.days === oldLength ? length : Math.min(vehicle.days, length),
@@ -144,33 +210,71 @@ export function changeStop(draft: QuoteDraft, index: number, change: Partial<Sto
   const cityChanged = change.cityId !== undefined && change.cityId !== draft.stops[index].cityId;
   return {
     ...draft,
-    ...fitDays(draft, stops),
+    ...fitDays(draft, stops, index),
     // A hotel in the old city makes no sense in the new one
     options: cityChanged
       ? draft.options.map((option) => ({
           ...option,
-          stays: option.stays.map((stay, i) => (i === index ? emptyStay() : stay)),
+          stays: option.stays.map((lines, i) => (i === index ? emptyStays(stops[index], draft) : lines)),
         }))
       : draft.options,
   };
 }
 
 export function addStop(draft: QuoteDraft): QuoteDraft {
+  const stop = { cityId: "", nights: 1 };
   return {
     ...draft,
-    ...fitDays(draft, [...draft.stops, { cityId: "", nights: 1 }]),
-    options: draft.options.map((option) => ({ ...option, stays: [...option.stays, emptyStay()] })),
+    ...fitDays(draft, [...draft.stops, stop], draft.stops.length - 1),
+    options: draft.options.map((option) => ({ ...option, stays: [...option.stays, emptyStays(stop, draft)] })),
   };
 }
 
-export function removeStop(draft: QuoteDraft, index: number): QuoteDraft {
+// Two nights in Puri in one hotel become one night here and one night there
+export function splitStop(draft: QuoteDraft, index: number): QuoteDraft {
+  const { cityId, nights } = draft.stops[index];
   return {
     ...draft,
-    ...fitDays(
-      draft,
-      draft.stops.filter((_, i) => i !== index),
-    ),
+    stops: draft.stops.toSpliced(index, 1, { cityId, nights: nights - 1 }, { cityId, nights: 1 }),
+    options: draft.options.map((option) => ({
+      ...option,
+      stays: option.stays.toSpliced(index + 1, 0, emptyStays(draft.stops[index], draft)),
+    })),
+  };
+}
+
+// Is this the second hotel in the same city?
+export const isSameCity = (stops: StopDraft[], index: number) =>
+  index > 0 && Boolean(stops[index].cityId) && stops[index].cityId === stops[index - 1].cityId;
+
+export function removeStop(draft: QuoteDraft, index: number): QuoteDraft {
+  // They stay in the same city, so its nights go back to the other hotel there
+  const other = isSameCity(draft.stops, index)
+    ? index - 1
+    : isSameCity([...draft.stops, { cityId: "", nights: 0 }], index + 1)
+      ? index + 1
+      : -1;
+  const stops = draft.stops
+    .map((stop, i) => (i === other ? { ...stop, nights: stop.nights + draft.stops[index].nights } : stop))
+    .filter((_, i) => i !== index);
+  return {
+    ...draft,
+    ...fitDays(draft, stops, index),
     options: draft.options.map((option) => ({ ...option, stays: option.stays.filter((_, i) => i !== index) })),
+  };
+}
+
+// New travellers need other rooms. A group with more kinds of rooms was made by hand, so that one stays.
+export function changeTravellers(draft: QuoteDraft, travellers: Travellers): QuoteDraft {
+  return {
+    ...draft,
+    ...travellers,
+    options: draft.options.map((option) => ({
+      ...option,
+      stays: option.stays.map((lines) =>
+        lines.length === 1 ? [{ ...lines[0], ...fitRooms(lines, 0, lines[0].sleeps, travellers) }] : lines,
+      ),
+    })),
   };
 }
 
@@ -179,79 +283,8 @@ export function changeRefresh(draft: QuoteDraft, refresh: QuoteDraft["refresh"])
   return {
     ...draft,
     refresh,
-    options: cityChanged ? draft.options.map((option) => ({ ...option, refresh: emptyStay() })) : draft.options,
+    options: cityChanged ? draft.options.map((option) => ({ ...option, refresh: emptyStay({ rooms: 1, extraBeds: 0 }) })) : draft.options,
   };
-}
-
-export const changeAt = <T>(list: T[], index: number, change: Partial<T>) =>
-  list.map((item, i) => (i === index ? { ...item, ...change } : item));
-
-export const isEmptyDay = (day: DayDraft) => !day.title && !day.description && day.places.length === 0;
-
-// The second day with the same name becomes "Puri sightseeing (part 2)"
-function nextTitle(days: DayDraft[], title: string) {
-  const base = title.replace(/ \(part \d+\)$/, "");
-  const count = days.filter((day) => day.title === base || day.title.startsWith(`${base} (part `)).length;
-  return count > 0 ? `${base} (part ${count + 1})` : base;
-}
-
-// What a ready-made day would bring to this day. A place that is on another day already is left out.
-// When nothing is left, the plan is shared with the day that has most of its places.
-export function planFor(days: DayDraft[], index: number, template: DayTemplate) {
-  const names = template.places.map((place) => place.name);
-  const others = days.map((day, i) => (i === index ? [] : day.places.filter((place) => names.includes(place))));
-  const left = names.filter((name) => !others.some((places) => places.includes(name)));
-  if (left.length > 0 || names.length === 0) return { places: left, total: names.length };
-  const shareWith = others.reduce((best, places, i) => (places.length > others[best].length ? i : best), 0);
-  const theirs = others[shareWith];
-  return { places: theirs.slice(Math.ceil(theirs.length / 2)), total: names.length, shareWith };
-}
-
-export function choosePlan(days: DayDraft[], index: number, template: DayTemplate): DayDraft[] {
-  const { places, shareWith } = planFor(days, index, template);
-  const others = days.filter((_, i) => i !== index);
-  const next = changeAt(days, index, { title: nextTitle(others, template.title), description: template.description ?? "", places });
-  if (shareWith === undefined) return next;
-  return changeAt(next, shareWith, { places: days[shareWith].places.filter((place) => !places.includes(place)) });
-}
-
-export type Spot = { day: number; index: number };
-
-// Puts a place somewhere else, on the same day or on another one
-export function movePlace(days: DayDraft[], from: Spot, to: Spot): DayDraft[] {
-  const place = days[from.day].places[from.index];
-  const without = days.map((day, i) => (i === from.day ? { ...day, places: day.places.filter((_, n) => n !== from.index) } : day));
-  const target = without[to.day];
-  if (target.places.includes(place)) return without; // the other day has it already
-  // Taking it out moved everything after it one spot to the left
-  const index = from.day === to.day && to.index > from.index ? to.index - 1 : to.index;
-  return changeAt(without, to.day, {
-    title: target.title || nextTitle(days, days[from.day].title),
-    places: [...target.places.slice(0, index), place, ...target.places.slice(index)],
-  });
-}
-
-export const removePlace = (days: DayDraft[], { day, index }: Spot) =>
-  changeAt(days, day, { places: days[day].places.filter((_, i) => i !== index) });
-
-// One place stays. All the others go to the next day, or away when this is the last day.
-export function keepOnly(days: DayDraft[], { day, index }: Spot): DayDraft[] {
-  const { title, places } = days[day];
-  const next = changeAt(days, day, { places: [places[index]] });
-  const target = days[day + 1];
-  if (!target) return next;
-  const rest = places.filter((place, i) => i !== index && !target.places.includes(place));
-  return changeAt(next, day + 1, { title: target.title || nextTitle(days, title), places: [...rest, ...target.places] });
-}
-
-// Which stop the guests sleep in on this day. The last day has none.
-export function cityIdOfDay(stops: StopDraft[], day: number) {
-  let nights = 0;
-  for (const stop of stops) {
-    nights += stop.nights;
-    if (day < nights) return stop.cityId;
-  }
-  return null;
 }
 
 const staysAreReady = (stays: StayDraft[]) => stays.every((stay) => stay.hotelId && stay.roomType && stay.mealPlan);
@@ -265,17 +298,20 @@ export function findTodos(draft: QuoteDraft): Todo[] {
 
   if (!draft.title.trim()) add("title", "Give the trip a name");
   if (!draft.startDate) add("start", "Choose the start date");
-  draft.stops.forEach((stop, i) => !stop.cityId && add(`city-${i}`, draft.stops.length > 1 ? `Choose city ${i + 1}` : "Choose the city"));
-  if (draft.extraBeds > draft.rooms * 2) add("rooms", "Add a room, or take away an extra bed");
-  if (draft.refresh && !draft.refresh.cityId) add("more", "Choose the city of the refreshment room");
+  draft.stops.forEach(
+    (stop, i) => stop.cityId === "" && add(`city-${i}`, draft.stops.length > 1 ? `Choose city ${i + 1}` : "Choose the city"),
+  );
+  if (draft.stops.every((stop) => stop.cityId === null)) add("cities", "Add a city with a hotel");
+  if (draft.refresh && !draft.refresh.cityId) add("arrive", "Choose the city where they freshen up");
   if (!draft.validUntil) add("more", "Choose until when the price is good");
   draft.days.forEach((day, i) => !day.title.trim() && add(`day-${i}`, `Choose a plan for day ${i + 1}`));
   draft.options.forEach((option, i) => {
     const which = draft.options.length > 1 ? ` for choice ${i + 1}` : "";
     if (!option.name.trim()) add(`hotels-${i}`, `Give hotel choice ${i + 1} a name`);
-    const stays = draft.refresh ? [option.refresh, ...option.stays] : option.stays;
+    const stays = [...(draft.refresh ? [option.refresh] : []), ...option.stays.flat()];
     if (stays.some((stay) => !stay.hotelId)) add(`hotels-${i}`, `Choose the hotel${which}`);
     else if (!staysAreReady(stays)) add(`hotels-${i}`, `Choose the room${which}`);
+    else if (stays.some((stay) => stay.extraBeds > stay.rooms * 2)) add(`hotels-${i}`, "Add a room, or take away an extra bed");
   });
   if (draft.vehicle && !draft.vehicle.vehicleId) add("car", "Choose a car");
   return todos;
@@ -296,16 +332,19 @@ export function toQuoteInput(draft: QuoteDraft) {
     ...draft,
     message: orNull(draft.message),
     arrival: orNull(draft.arrival),
+    arrivalTime: draft.arrivalTime || null,
     departure: orNull(draft.departure),
+    departureTime: draft.departureTime || null,
     days: draft.days.map((day) => ({
       title: day.title,
       description: orNull(day.description),
-      places: day.places,
+      steps: day.steps.filter((step) => step.text.trim()).map((step) => ({ ...step, time: step.time || null })),
     })),
     options: draft.options.map((option) => ({
       name: option.name,
-      stays: option.stays.map(toStay),
-      refresh: draft.refresh ? toStay(option.refresh) : null,
+      stays: option.stays.map((lines) => lines.map(toStay)),
+      refresh: draft.refresh ? { ...toStay(option.refresh), rooms: draft.refresh.rooms } : null,
+      roundTo: option.roundTo,
       discount: option.discount,
     })),
   };

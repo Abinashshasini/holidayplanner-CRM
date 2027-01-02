@@ -43,6 +43,12 @@ export const updateSettingsSchema = z
       .int("Payment to confirm must be a whole number")
       .min(0, "Payment to confirm must be from 0 to 100")
       .max(100, "Payment to confirm must be from 0 to 100"),
+    bookingNotes: documentText("Notes on the booking confirmation"),
+    voucherNotes: documentText("Notes on the hotel voucher"),
+    nextBookingNumber: z
+      .int("Next booking number must be a whole number")
+      .min(1, "Next booking number must be 1 or more")
+      .max(999_999, "Next booking number is too big"),
   })
   .partial()
   .refine(hasAtLeastOneField, NO_FIELDS_MESSAGE);

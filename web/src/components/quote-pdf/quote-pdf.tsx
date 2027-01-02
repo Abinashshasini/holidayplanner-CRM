@@ -1,12 +1,13 @@
 import { Document, Page, Text, View } from "@react-pdf/renderer";
-import { quoteNumber } from "@/lib/format";
+import { formatPhone, quoteNumber } from "@/lib/format";
 import type { Quote } from "@/lib/types";
 import { Booking } from "./booking";
 import { Cover } from "./cover";
 import { Options } from "./options";
 import { Rules } from "./rules";
-import { color, readablePhone, s } from "./style";
-import { Days, Overview } from "./trip";
+import { color, s } from "./style";
+import { Summary } from "./summary";
+import { Days } from "./trip";
 
 const Footer = ({ quote }: { quote: Quote }) => (
   <View
@@ -28,7 +29,7 @@ const Footer = ({ quote }: { quote: Quote }) => (
     fixed
   >
     <Text>
-      Holiday Planner, quote {quoteNumber(quote)}. Questions? {readablePhone(quote.salesPhone)}
+      Holiday Planner, quote {quoteNumber(quote)}. Questions? {formatPhone(quote.salesPhone)}
     </Text>
     <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
   </View>
@@ -41,7 +42,7 @@ export function QuotePdf({ quote }: { quote: Quote }) {
       <Cover quote={quote} />
       <Page size="A4" style={s.page}>
         <Footer quote={quote} />
-        <Overview quote={quote} />
+        <Summary quote={quote} />
         <Days quote={quote} />
         <Options quote={quote} />
         <Rules company={quote.document} />

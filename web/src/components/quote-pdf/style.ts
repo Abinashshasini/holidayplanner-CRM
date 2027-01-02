@@ -1,5 +1,6 @@
 import { Font, StyleSheet } from "@react-pdf/renderer";
-import { plural } from "@/lib/format";
+import { plural, whatsAppLink } from "@/lib/format";
+import type { Quote } from "@/lib/types";
 
 // The look of the quote PDF. This is not a web page: the PDF library has its own <View> and
 // <Text>, it does not know Tailwind, and it decides where each new page starts.
@@ -12,6 +13,8 @@ export const color = {
   orange: "#bb5b1b", // buttons and links
   gold: "#f2b872", // orange on black
   onInk: "#d5cfc4", // small text on black
+  leaf: "#1f6b4a", // confirmed, paid
+  leafSoft: "#e1f1e8",
 };
 
 Font.register({
@@ -52,15 +55,6 @@ export function splitLabel(text: string): [label: string, value: string] | null 
   return match && [match[1], match[2]];
 }
 
-// "+919861151591" becomes "+91 98611 51591". \u00a0 is a space that never breaks over two lines.
-export const readablePhone = (phone: string) => phone.replace(/^\+91(\d{5})(\d{5})$/, "+91\u00a0$1\u00a0$2");
-
-// "Mon, 21 Dec"
-export function shortDay(value: string) {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
-}
-
 // "Puri, Konark and Bhubaneswar"
 export function joinNames(names: string[]) {
   const unique = [...new Set(names)];
@@ -71,3 +65,15 @@ export function joinNames(names: string[]) {
 // "2 adults and 1 child"
 export const people = (adults: number, children: number) =>
   children === 0 ? plural(adults, "adult") : `${plural(adults, "adult")} and ${children === 1 ? "1 child" : `${children} children`}`;
+
+// Opens WhatsApp with the message already written: "Hello, I want to book option 1 of quote HP-0052."
+export const bookingLink = (quote: Quote, what: string) =>
+  `${whatsAppLink(quote.salesPhone)}?text=${encodeURIComponent(`Hello, I want to book ${what}.`)}`;
+
+// Where they sleep after this day
+export function nightOf(stops: Quote["stops"], day: number) {
+  let nights = 0;
+  const stop = stops.find((item) => day < (nights += item.nights));
+  if (!stop) return "End of the tour";
+  return stop.cityId === null ? "Night on the train" : `Stay in ${stop.city}`;
+}
